@@ -49,11 +49,11 @@ utilise le modèle monolithique Demucs v4.
 - Création et arrêt propre d’un Web Worker.
 - Protocole de messages entre le thread Angular et le Worker.
 - Pattern Strategy pour masquer les différences d’exécution des modèles :
-  - `SpleeterStrategy` : quatre artefacts et quatre sessions prévues ;
-  - `DemucsStrategy` : un artefact et une session prévue.
+  - `SpleeterStrategy` : quatre artefacts et quatre sessions ;
+  - `DemucsStrategy` : un artefact et une session.
 - Configuration des URLs des modèles de la release GitHub `v1.0-models`.
 - Transfert des données audio sous forme de `Float32Array`.
-- Ajout prévu des quatre pistes normalisées au `StudioStore` après séparation.
+- Ajout des quatre pistes normalisées au `StudioStore` après séparation.
 - Gestion explicite des erreurs et absence de simulation silencieuse.
 
 ### Modèles utilisés
@@ -89,9 +89,9 @@ Les sessions exposent leurs noms d'entrées et de sorties dans la progression af
 de valider le contrat réel des artefacts. Les `AudioBuffer` restent créés dans le
 thread principal, et non dans le Worker.
 
-Spleeter devra calculer une STFT, exécuter les quatre réseaux, appliquer les masques
-fréquentiels, puis effectuer une iSTFT. Demucs devra exécuter une session unique et
-séparer son tenseur de sortie en quatre pistes.
+Spleeter calcule une STFT, exécute les quatre réseaux, applique les masques
+fréquentiels, puis effectue une iSTFT. Demucs exécute une session unique, dont le
+tenseur de sortie contient les quatre pistes.
 
 ### Vérifications réalisées
 
@@ -172,6 +172,9 @@ le message d'origine.
   vérifié dans un navigateur par cet assistant** : à confirmer manuellement (voir
   procédure). Si le Worker charge les modèles et exécute les inférences (progression
   > 30 %), le message est non bloquant.
+
+### Avertissements de `ng serve`
+
 - Le build Angular de production n'émet aucun avertissement. En revanche, `ng serve`
   affichait « Prebundling has been configured but will not be used because scripts
   optimization is enabled » et un avertissement Vite « The above dynamic import cannot be
@@ -183,19 +186,51 @@ le message d'origine.
   `gpc:build:development`. Vérifié : le Worker et le prébundle ONNX sont servis sans
   aucun avertissement. Ce message n'était qu'un avertissement, jamais une erreur.
 
+### Mode Qualité (Demucs)
+
+- Contrat lu sur le vrai modèle : entrée `mix` `[1, 2, 343980]` (7,8 s à 44 100 Hz),
+  sortie `stems` `[1, 4, 2, 343980]`. La taille du segment est imposée par le modèle.
+- Ordre des sorties utilisé : `drums`, `bass`, `other`, `vocals`. L'essai de l'agent sur
+  un sinus n'a confirmé que la position de `other`.
+- Le morceau entier est traité par segments avec 25 % de chevauchement et un fondu
+  triangulaire. Le signal est normalisé avant l'inférence, puis dénormalisé.
+- Le contrat est vérifié sur les métadonnées, sans inférence de sonde (trop coûteuse).
+- `std::bad_alloc` à la création de la session : reproduit en Node. L'optimisation de
+  graphe d'ONNX Runtime fait dépasser la mémoire WASM. La session Demucs est créée avec
+  `graphOptimizationLevel: 'disabled'`, sans arène ni motif mémoire. En Node : environ
+  1,4 Go au chargement et 20 s par segment. Spleeter garde les réglages par défaut.
+- Vérifié dans le navigateur par le binôme après la correction.
+
+### Écoute temporaire des pistes
+
+- `TrackPreviewService` joue une seule piste à la fois, avec une barre de position pour
+  se déplacer. La lecture s'arrête quand on quitte le studio.
+- Solution provisoire, à retirer quand le moteur de lecture de la mission A1 existera.
+- Le `StudioStore` est vidé à l'ouverture et à la fermeture du studio : seul le morceau
+  ouvert est affiché.
+
+### Optimisations mémoire
+
+- Fin de séparation (Spleeter et Demucs) : normalisation sur place dans les
+  accumulateurs, sans seconde copie complète du morceau.
+- Studio : suppression de la copie intermédiaire avant `AudioBuffer.copyToChannel`.
+- Brouillon : les `Float32` d'origine sont libérés stem par stem pendant l'encodage.
+- Le gain n'a pas été mesuré dans le navigateur.
+
 ### Mission B2 — Brouillon de stems dans le navigateur
 
-- Après une séparation réussie, les quatre stems (`StemResult[]`, `Float32Array` par
-  canal) sont enregistrés dans IndexedDB (base `webjam-studio`, magasin `stem-drafts`),
+- Après une séparation réussie, les quatre stems (PCM 16 bits par canal) sont
+  enregistrés dans IndexedDB (base `webjam-studio`, magasin `stem-drafts`),
   **un brouillon par identifiant de piste** : une nouvelle séparation du même morceau
   remplace le précédent.
 - À l'ouverture du studio d'un morceau, le brouillon est rechargé automatiquement et les
   quatre stems sont ajoutés au `StudioStore` sans relancer le Worker. Le studio affiche
   « Brouillon enregistré dans ce navigateur (mode, date) » et un bouton
   « Supprimer le brouillon », qui efface l'entrée IndexedDB et retire les stems du studio.
-- La base passe en version 2 (`shared/storage/studio-db.ts`) : le magasin des modèles ONNX
-  est conservé, le magasin des brouillons est créé à la mise à jour. Le thread principal
-  (`StemDraftStorage`) et le Worker (`model-cache.ts`) partagent cette seule définition.
+- La base passe en version 3 (`shared/storage/studio-db.ts`) : le magasin des modèles ONNX
+  est conservé, le magasin des brouillons et son index `savedAt` sont créés à la mise à
+  jour. Le thread principal (`StemDraftStorage`) et le Worker (`model-cache.ts`)
+  partagent cette seule définition.
 - Les erreurs (IndexedDB indisponible, quota dépassé, brouillon illisible) sont affichées
   dans le studio et journalisées ; la séparation reste utilisable. Si la suppression
   échoue, les stems restent affichés. Pas de repli silencieux.
@@ -207,7 +242,7 @@ le message d'origine.
   premier essai en `Float32` donnait `QuotaExceededError`, ~340 Mo). La perte est
   inférieure à la quantification 16 bits.
 - Limite : au plus 3 brouillons (`MAX_DRAFTS`). À l'enregistrement du suivant, le plus
-  ancien est supprimé (index `savedAt`, version 3 de la base) et le studio en informe
+  ancien est supprimé (index `savedAt`) et le studio en informe
   l'utilisateur. Avant d'écrire, `navigator.storage.estimate()` est comparé à la taille
   nécessaire : le message d'erreur indique les Mo nécessaires et disponibles. Le brouillon
   reste local à ce navigateur ; un stockage serveur (GridFS) a été envisagé puis écarté
@@ -220,21 +255,28 @@ le message d'origine.
 
 ### État actuel et limites
 
-Le mode Rapide dispose maintenant d'un pipeline audio complet jusqu'à la création
-des quatre résultats stéréo dans le Worker. Le mode Qualité reste en attente de
-l'inspection et de l'implémentation du contrat Demucs.
+Les modes Rapide et Qualité sont implémentés et ont été vérifiés dans le navigateur par
+le binôme. Les stems du mode Rapide ont été validés à l'écoute sur un morceau long.
 
 Il reste à réaliser :
 
-- vérifier le pipeline Spleeter sur un fichier musical réel dans le navigateur ;
-- confirmer dans un navigateur que le message CSP `eval` est non bloquant ;
-- implémenter l’inférence Demucs ;
-- Demucs (non traité) ; les tests utilisent des sessions ONNX simulées, pas les vrais modèles ;
-- l'accumulation en sortie reste proportionnelle à la durée (8 × Float32 de la taille du morceau) ;
-- le rééchantillonnage est linéaire, sans filtre anti-repliement.
+- confirmer en fenêtre privée sans extensions que le message CSP `eval` est non bloquant ;
+- vérifier à la main le brouillon : rechargement, suppression, limite de 3 brouillons ;
+- ajouter les captures d'écran de preuve.
 
-Ainsi, la branche produit maintenant les stems Rapide à partir d'une inférence
-réelle, sous réserve de validation manuelle avec un fichier audio.
+Limites :
+
+- les tests utilisent des sessions ONNX simulées, pas les vrais modèles ;
+- la couche IndexedDB n'est pas testée en environnement simulé ;
+- la mémoire utilisée reste proportionnelle à la durée du morceau ;
+- le mode Qualité est lent et gourmand en mémoire ;
+- le rééchantillonnage est linéaire, sans filtre anti-repliement ;
+- le brouillon est local à un navigateur ;
+- l'écoute porte sur une seule piste à la fois.
+
+Au dernier passage : 75 tests réussis dans 13 fichiers (lancés en deux lots, faute de
+mémoire sur la machine) et build réussi. Les chiffres cités plus haut dans
+« Vérifications réalisées » datent du début de la mission.
 
 ### Utilisation de l’assistant IA
 
@@ -246,7 +288,11 @@ L’assistant a été utilisé pour :
 - mettre en place le pattern Strategy ;
 - intégrer les URLs des modèles de la release ;
 - installer `onnxruntime-web` ;
-- proposer les tests et vérifier le build.
+- proposer les tests et vérifier le build ;
+- corriger le blocage à 30 % avec un traitement par blocs ;
+- inspecter le modèle Demucs et implémenter le mode Qualité ;
+- diagnostiquer `std::bad_alloc`, `QuotaExceededError` et les avertissements de `ng serve` ;
+- implémenter le brouillon de stems et réduire la consommation de mémoire.
 
 Les décisions retenues et les limites techniques ont été conservées dans
 `RAPPORT_IA_MODELE.md`.
