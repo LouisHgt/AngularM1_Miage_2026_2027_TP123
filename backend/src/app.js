@@ -461,7 +461,7 @@ export function createApp() {
       } catch (error) {
         console.error(`[tracks] Fichier GridFS non supprimé : ${track.gridFsId}`, error);
         return res.status(500).json({
-          message: "Métadonnée supprimée, mais fichier audio non supprimé",
+          message: "Suppression impossible : le fichier audio n'a pas été supprimé, la piste est conservée",
         });
       }
 

@@ -253,6 +253,16 @@ le message d'origine.
   limite de 3 brouillons, quota dépassé, vérification de l'espace. La couche
   IndexedDB elle-même n'est pas testée en environnement simulé (à vérifier à la main).
 
+### Pistes orphelines et proxy des modèles (backend)
+
+- Le message de l'erreur `500` à la suppression annonçait à tort que la métadonnée était
+  supprimée. Il indique maintenant que la piste est conservée.
+- La page bibliothèque ne traite plus de `410` à la suppression, que le backend ne
+  renvoie plus (il répond `204` pour une piste orpheline).
+- Tests ajoutés (`backend/test/models-orphans.test.js`), sans MongoDB ni accès à GitHub :
+  proxy des modèles (nom refusé, relais, `502`, `500`), piste orpheline (`410` à la
+  lecture, `204` à la suppression), propriété, JWT absent et échec GridFS.
+
 ### État actuel et limites
 
 Les modes Rapide et Qualité sont implémentés et ont été vérifiés dans le navigateur par
@@ -274,8 +284,8 @@ Limites :
 - le brouillon est local à un navigateur ;
 - l'écoute porte sur une seule piste à la fois.
 
-Au dernier passage : 75 tests réussis dans 13 fichiers (lancés en deux lots, faute de
-mémoire sur la machine) et build réussi. Les chiffres cités plus haut dans
+Au dernier passage : frontend, 75 tests réussis dans 13 fichiers en une seule commande
+`npm test`, et build réussi ; backend, 11 tests réussis. Les chiffres cités plus haut dans
 « Vérifications réalisées » datent du début de la mission.
 
 ### Utilisation de l’assistant IA
