@@ -1,4 +1,6 @@
 import { Injectable, signal } from '@angular/core';
+import * as chain from '../audio/effect-chain';
+import { EffectState, EffectType } from '../models/audio-effect.model';
 import { MAX_VOLUME, MixerState } from '../models/mixer-state.model';
 import { StudioTrack } from '../models/studio-track.model';
 
@@ -30,6 +32,13 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
 export class StudioStore {
   readonly tracks = signal<StudioTrack[]>([]);
   readonly mixer = signal<MixerState>(INITIAL_MIXER_STATE);
+  /**
+   * Chaîne d'effets de chaque piste qui a été réglée (mission A3). Une piste
+   * absente a la chaîne par défaut : un EQ à plat. Séparé de `mixer`, qui change
+   * à chaque rafraîchissement de la position de lecture.
+   */
+  readonly effects = signal<Record<string, EffectState[]>>({});
+  private nextEffectId = 0;
 
   addTrack(track: StudioTrack): void {
     this.tracks.update((tracks) => {
@@ -75,14 +84,53 @@ export class StudioStore {
     this.mixer.update((state) => ({ ...state, masterVolume: clamp(volume, 0, MAX_VOLUME) }));
   }
 
+  selectTrack(trackId: string | null): void {
+    this.updateMixer({ selectedTrackId: trackId });
+  }
+
+  /** Chaîne d'effets d'une piste, EQ en premier. */
+  trackEffects(trackId: string): EffectState[] {
+    return this.effects()[trackId] ?? chain.defaultChain(trackId);
+  }
+
+  addEffect(trackId: string, type: EffectType): void {
+    this.updateChain(trackId, (effects) => chain.addEffect(effects, type, `fx-${++this.nextEffectId}`));
+  }
+
+  removeEffect(trackId: string, effectId: string): void {
+    this.updateChain(trackId, (effects) => chain.removeEffect(effects, effectId));
+  }
+
+  moveEffect(trackId: string, effectId: string, direction: -1 | 1): void {
+    this.updateChain(trackId, (effects) => chain.moveEffect(effects, effectId, direction));
+  }
+
+  setEffectParam(trackId: string, effectId: string, key: string, value: number): void {
+    this.updateChain(trackId, (effects) => chain.setEffectParam(effects, effectId, key, value));
+  }
+
+  resetEffect(trackId: string, effectId: string): void {
+    this.updateChain(trackId, (effects) => chain.resetEffect(effects, effectId));
+  }
+
+  toggleEffectBypass(trackId: string, effectId: string): void {
+    this.updateChain(trackId, (effects) => chain.toggleBypass(effects, effectId));
+  }
+
+  private updateChain(trackId: string, change: (effects: EffectState[]) => EffectState[]): void {
+    this.effects.update((all) => ({ ...all, [trackId]: change(all[trackId] ?? chain.defaultChain(trackId)) }));
+  }
+
   /** Vide le studio : à appeler quand on ouvre ou quitte le studio d'un morceau. */
   clear(): void {
     this.tracks.set([]);
     this.mixer.set(INITIAL_MIXER_STATE);
+    this.effects.set({});
   }
 
   removeTrack(id: string): void {
     this.tracks.update((tracks) => tracks.filter((track) => track.id !== id));
+    this.effects.update((all) => without(all, id));
     this.mixer.update((state) => ({
       ...state,
       selectedTrackId: state.selectedTrackId === id ? null : state.selectedTrackId,

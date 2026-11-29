@@ -37,11 +37,11 @@ export class KnobComponent {
   readonly bipolar = input(false);
   /** Taille en pixels. */
   readonly size = input(44);
+  /** Échelle logarithmique : pour les fréquences, chaque octave occupe la même course. */
+  readonly logarithmic = input(false);
 
-  readonly ratio = computed(() => {
-    const range = this.max() - this.min();
-    return range > 0 ? (this.value() - this.min()) / range : 0;
-  });
+  /** Position du bouton entre 0 (minimum) et 1 (maximum). */
+  readonly ratio = computed(() => this.toRatio(this.value()));
   readonly angle = computed(() => -SWEEP / 2 + this.ratio() * SWEEP);
   readonly valueText = computed(() => this.format()(this.value()));
   readonly valueArc = computed(() =>
@@ -50,18 +50,20 @@ export class KnobComponent {
   readonly trackArc = arcPath(-SWEEP / 2, SWEEP / 2);
 
   private dragStartY = 0;
-  private dragStartValue = 0;
+  private dragStartRatio = 0;
   private dragging = false;
 
   onKeydown(event: KeyboardEvent): void {
-    const step = this.step();
+    // En logarithmique, un pas = 1 % de la course (sinon un pas de 1 Hz serait inutilisable à 10 kHz).
+    const by = (steps: number) => () =>
+      this.logarithmic() ? this.fromRatio(this.ratio() + steps / 100) : this.value() + steps * this.step();
     const changes: Record<string, () => number> = {
-      ArrowUp: () => this.value() + step,
-      ArrowRight: () => this.value() + step,
-      ArrowDown: () => this.value() - step,
-      ArrowLeft: () => this.value() - step,
-      PageUp: () => this.value() + step * 10,
-      PageDown: () => this.value() - step * 10,
+      ArrowUp: by(1),
+      ArrowRight: by(1),
+      ArrowDown: by(-1),
+      ArrowLeft: by(-1),
+      PageUp: by(10),
+      PageDown: by(-10),
       Home: () => this.min(),
       End: () => this.max(),
       Backspace: () => this.defaultValue() ?? this.value(),
@@ -83,7 +85,7 @@ export class KnobComponent {
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
     this.dragging = true;
     this.dragStartY = event.clientY;
-    this.dragStartValue = this.value();
+    this.dragStartRatio = this.ratio();
   }
 
   onPointerMove(event: PointerEvent): void {
@@ -91,8 +93,8 @@ export class KnobComponent {
       return;
     }
     // Vers le haut = plus fort. Maj enfoncée = réglage fin.
-    const delta = ((this.dragStartY - event.clientY) / DRAG_RANGE_PX) * (this.max() - this.min());
-    this.set(this.dragStartValue + (event.shiftKey ? delta / 5 : delta));
+    const delta = (this.dragStartY - event.clientY) / DRAG_RANGE_PX;
+    this.set(this.fromRatio(this.dragStartRatio + (event.shiftKey ? delta / 5 : delta)));
   }
 
   onPointerUp(): void {
@@ -104,6 +106,26 @@ export class KnobComponent {
     if (defaultValue !== null) {
       this.set(defaultValue);
     }
+  }
+
+  private toRatio(value: number): number {
+    const [min, max] = [this.min(), this.max()];
+    if (max <= min) {
+      return 0;
+    }
+    if (this.logarithmic() && min > 0) {
+      return Math.log(value / min) / Math.log(max / min);
+    }
+    return (value - min) / (max - min);
+  }
+
+  private fromRatio(ratio: number): number {
+    const [min, max] = [this.min(), this.max()];
+    const clamped = Math.min(1, Math.max(0, ratio));
+    if (this.logarithmic() && min > 0) {
+      return min * Math.pow(max / min, clamped);
+    }
+    return min + clamped * (max - min);
   }
 
   private set(raw: number): void {

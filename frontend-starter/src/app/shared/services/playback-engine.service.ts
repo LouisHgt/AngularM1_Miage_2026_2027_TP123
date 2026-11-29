@@ -1,4 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { setAudioParam } from '../audio/audio-param';
+import { EFFECT_DEFINITIONS } from '../audio/effect-definitions';
+import { AudioEffect, EffectState } from '../models/audio-effect.model';
 import { trackPan, trackVolume } from '../models/mixer-state.model';
 import { StudioTrack } from '../models/studio-track.model';
 import { audibleTrackIds, sameIds } from '../utils/audible-tracks';
@@ -11,8 +14,6 @@ import { StudioStore } from './studio.store';
  */
 export const START_DELAY = 0.05;
 const POSITION_REFRESH_MS = 50;
-/** Constante de temps des changements de volume : assez courte pour être immédiate, sans clic audible. */
-const PARAM_SMOOTHING = 0.015;
 
 /** Réglages appliqués au canal d'une piste : `gain` vaut 0 si la piste est coupée. */
 export interface ChannelSettings {
@@ -20,8 +21,11 @@ export interface ChannelSettings {
   pan: number;
 }
 
-/** Nœuds propres à une piste : son volume puis sa balance. */
+/** Nœuds propres à une piste : entrée, effets, volume puis balance. */
 interface Channel {
+  /** Point d'entrée fixe où se branchent les sources successives. */
+  input: GainNode;
+  effects: AudioEffect[];
   gain: GainNode;
   panner: StereoPannerNode;
 }
@@ -33,18 +37,6 @@ function sameSettings(a: Map<string, ChannelSettings>, b: Map<string, ChannelSet
   );
 }
 
-/** Change un paramètre audio en douceur : un saut brutal de gain s'entend comme un clic. */
-function setParam(param: AudioParam, value: number, context: BaseAudioContext): void {
-  if (param.value === value) {
-    return;
-  }
-  if (typeof param.setTargetAtTime === 'function') {
-    param.setTargetAtTime(value, context.currentTime, PARAM_SMOOTHING);
-  } else {
-    param.value = value;
-  }
-}
-
 /**
  * Moteur de lecture du studio (mission A1) : joue toutes les pistes du
  * `StudioStore` en même temps, sur l'horloge commune de l'`AudioContext`.
@@ -53,10 +45,14 @@ function setParam(param: AudioParam, value: number, context: BaseAudioContext): 
  * et changement de pistes recréent donc toutes les sources à la bonne position.
  * L'état du transport (lecture, position) est rangé dans `StudioStore.mixer`.
  *
- * Graphe d'une piste (missions A1 et A2) :
- * `AudioBufferSourceNode → GainNode (volume) → StereoPannerNode (balance) → master → sortie`.
- * Mute, solo, volume et balance changent les paramètres de ces nœuds en direct,
- * sans relancer la lecture. Une piste coupée ou hors solo a un gain de 0.
+ * Graphe d'une piste (missions A1, A2 et A3) :
+ * `AudioBufferSourceNode → entrée → EQ → autres effets → GainNode (volume)
+ *  → StereoPannerNode (balance) → master → sortie`.
+ *
+ * Le canal d'une piste (entrée, effets, volume, balance) est créé une fois et
+ * garde son état pendant les pauses et les déplacements : seules les sources
+ * sont recréées. Mute, solo, volume, balance et effets changent en direct, sans
+ * relancer la lecture. Une piste coupée ou hors solo a un gain de 0.
  */
 @Injectable({ providedIn: 'root' })
 export class PlaybackEngineService {
@@ -64,7 +60,7 @@ export class PlaybackEngineService {
   private readonly studio = inject(StudioStore);
 
   private sources: AudioBufferSourceNode[] = [];
-  /** Canal (gain et balance) de chaque piste en cours de lecture. */
+  /** Canal (effets, gain et balance) de chaque piste déjà jouée. */
   private channels = new Map<string, Channel>();
   /** Vrai si le studio contenait déjà des stems au dernier changement de pistes. */
   private hadStems = false;
@@ -111,6 +107,11 @@ export class PlaybackEngineService {
     { equal: sameSettings },
   );
   private readonly masterVolume = computed(() => this.studio.mixer().masterVolume);
+  /** Chaîne d'effets de chaque piste (EQ par défaut si elle n'a pas été réglée). */
+  private readonly trackEffects = computed(() => {
+    const all = this.studio.effects();
+    return new Map(this.studio.tracks().map((track) => [track.id, all[track.id]] as const));
+  });
 
   constructor() {
     // Les stems (B1) et les prises (B5) arrivent pendant que le morceau peut être en lecture.
@@ -127,7 +128,16 @@ export class PlaybackEngineService {
       const volume = this.masterVolume();
       untracked(() => {
         if (this.master) {
-          setParam(this.master.gain, volume, this.master.context);
+          setAudioParam(this.master.gain, volume, this.master.context);
+        }
+      });
+    });
+    // Ajout, retrait, ordre et réglages des effets (A3), appliqués en direct.
+    effect(() => {
+      const effects = this.trackEffects();
+      untracked(() => {
+        for (const [trackId, channel] of this.channels) {
+          this.syncEffects(channel, effects.get(trackId) ?? this.studio.trackEffects(trackId));
         }
       });
     });
@@ -194,11 +204,10 @@ export class PlaybackEngineService {
       this.sources = tracks
         .filter((track) => offset < track.buffer.duration)
         .map((track) => {
-          const channel = this.createChannel(context, master, settings.get(track.id));
-          this.channels.set(track.id, channel);
+          const channel = this.channelFor(context, master, track.id, settings.get(track.id));
           const source = context.createBufferSource();
           source.buffer = track.buffer;
-          source.connect(channel.gain);
+          source.connect(channel.input);
           source.start(when, offset);
           return source;
         });
@@ -231,6 +240,11 @@ export class PlaybackEngineService {
 
   private onTracksChanged(tracks: StudioTrack[]): void {
     this.muteOriginalWhenStemsArrive(tracks);
+    for (const trackId of [...this.channels.keys()]) {
+      if (!tracks.some((track) => track.id === trackId)) {
+        this.disposeChannel(trackId);
+      }
+    }
     if (tracks.length === 0) {
       this.halt();
       return;
@@ -264,22 +278,81 @@ export class PlaybackEngineService {
     this.hadStems = hasStems;
   }
 
-  private createChannel(context: AudioContext, master: GainNode, settings?: ChannelSettings): Channel {
+  /** Canal de la piste, créé à sa première lecture puis réutilisé. */
+  private channelFor(context: AudioContext, master: GainNode, trackId: string, settings?: ChannelSettings): Channel {
+    const existing = this.channels.get(trackId);
+    if (existing) {
+      return existing;
+    }
+    const input = context.createGain();
     const gain = context.createGain();
     gain.gain.value = settings?.gain ?? 1;
     const panner = context.createStereoPanner();
     panner.pan.value = settings?.pan ?? 0;
     gain.connect(panner);
     panner.connect(master);
-    return { gain, panner };
+    const channel: Channel = { input, effects: [], gain, panner };
+    this.syncEffects(channel, this.studio.trackEffects(trackId));
+    this.channels.set(trackId, channel);
+    return channel;
+  }
+
+  /**
+   * Met les nœuds d'effets du canal en accord avec l'état du store : crée les
+   * effets ajoutés, débranche les effets retirés, applique les réglages, et ne
+   * rebranche la chaîne que si la liste ou l'ordre a changé.
+   */
+  private syncEffects(channel: Channel, states: EffectState[]): void {
+    const context = channel.input.context;
+    const current = new Map(channel.effects.map((effect) => [effect.id, effect]));
+    const wanted = new Set(states.map((state) => state.id));
+    for (const effect of channel.effects) {
+      if (!wanted.has(effect.id)) {
+        effect.dispose();
+      }
+    }
+    const next = states.map((state) => {
+      const effect = current.get(state.id) ?? EFFECT_DEFINITIONS[state.type].create(context, state.id);
+      effect.update(state.params, state.bypass);
+      return effect;
+    });
+    const reordered =
+      next.length !== channel.effects.length || next.some((effect, index) => effect !== channel.effects[index]);
+    channel.effects = next;
+    if (reordered) {
+      channel.input.disconnect();
+      for (const effect of next) {
+        effect.output.disconnect();
+      }
+      let previous: AudioNode = channel.input;
+      for (const effect of next) {
+        previous.connect(effect.input);
+        previous = effect.output;
+      }
+      previous.connect(channel.gain);
+    }
+  }
+
+  private disposeChannel(trackId: string): void {
+    const channel = this.channels.get(trackId);
+    if (!channel) {
+      return;
+    }
+    channel.input.disconnect();
+    for (const effect of channel.effects) {
+      effect.dispose();
+    }
+    channel.gain.disconnect();
+    channel.panner.disconnect();
+    this.channels.delete(trackId);
   }
 
   private applyChannelSettings(settings: Map<string, ChannelSettings>): void {
     for (const [trackId, channel] of this.channels) {
       const target = settings.get(trackId);
       if (target) {
-        setParam(channel.gain.gain, target.gain, channel.gain.context);
-        setParam(channel.panner.pan, target.pan, channel.panner.context);
+        setAudioParam(channel.gain.gain, target.gain, channel.gain.context);
+        setAudioParam(channel.panner.pan, target.pan, channel.panner.context);
       }
     }
   }
@@ -287,6 +360,10 @@ export class PlaybackEngineService {
   /** Bus de sortie commun à toutes les pistes, réglé par le volume général. */
   private masterFor(context: AudioContext): GainNode {
     if (!this.master || this.master.context !== context) {
+      // Nouveau contexte audio : les anciens canaux ne peuvent plus servir.
+      for (const trackId of [...this.channels.keys()]) {
+        this.disposeChannel(trackId);
+      }
       this.master = context.createGain();
       this.master.connect(context.destination);
     }
@@ -294,7 +371,7 @@ export class PlaybackEngineService {
     return this.master;
   }
 
-  /** Coupe les sources et le minuteur sans modifier l'état du transport. */
+  /** Coupe les sources et le minuteur sans modifier l'état du transport ; les canaux restent en place. */
   private halt(): void {
     this.run++;
     if (this.timer !== null) {
@@ -311,11 +388,6 @@ export class PlaybackEngineService {
       source.disconnect();
     }
     this.sources = [];
-    for (const channel of this.channels.values()) {
-      channel.gain.disconnect();
-      channel.panner.disconnect();
-    }
-    this.channels.clear();
     this.playingTracks = [];
   }
 }

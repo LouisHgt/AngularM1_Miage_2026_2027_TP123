@@ -1,0 +1,45 @@
+<svg
+  [attr.viewBox]="'0 0 ' + width + ' ' + height"
+  class="eq"
+  [class.bypassed]="bypassed()"
+  role="group"
+  aria-label="Courbe de l’EQ graphique"
+>
+  <g class="grid" aria-hidden="true">
+    @for (line of frequencyLines; track line.x) {
+      <line [attr.x1]="line.x" [attr.x2]="line.x" y1="10" [attr.y2]="bottom" />
+      <text [attr.x]="line.x" [attr.y]="height - 6" text-anchor="middle">{{ line.label }}</text>
+    }
+    @for (line of dbLines; track line.db) {
+      <line [attr.x1]="left" [attr.x2]="right" [attr.y1]="line.y" [attr.y2]="line.y" />
+      <text [attr.x]="left - 6" [attr.y]="line.y + 4" text-anchor="end">{{ line.label }}</text>
+    }
+    <line class="zero" [attr.x1]="left" [attr.x2]="right" [attr.y1]="zeroY" [attr.y2]="zeroY" />
+    <text [attr.x]="left - 6" [attr.y]="zeroY + 4" text-anchor="end">0</text>
+  </g>
+  <path class="curve" [attr.d]="curvePath()" aria-hidden="true" />
+  @for (band of bands; track band.key) {
+    <circle
+      class="handle"
+      r="8"
+      [attr.cx]="handleX(band)"
+      [attr.cy]="handleY(band)"
+      role="slider"
+      tabindex="0"
+      [attr.aria-label]="'Bande ' + band.label"
+      [attr.aria-valuemin]="-12"
+      [attr.aria-valuemax]="12"
+      [attr.aria-valuenow]="gain(band)"
+      [attr.aria-valuetext]="valueText(band)"
+      aria-orientation="vertical"
+      (keydown)="onKeydown(band, $event)"
+      (pointerdown)="onPointerDown(band, $event)"
+      (pointermove)="onPointerMove($event)"
+      (pointerup)="onPointerUp()"
+      (pointercancel)="onPointerUp()"
+      (dblclick)="bandChange.emit({ key: band.key, value: 0 })"
+    >
+      <title>{{ valueText(band) }}</title>
+    </circle>
+  }
+</svg>

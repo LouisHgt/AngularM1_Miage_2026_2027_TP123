@@ -175,4 +175,25 @@ describe('StudioPageComponent', () => {
       expect(component.studio.mixer().trackVolumes['track-1']).toBe(0.99);
     });
   });
+
+  describe('effets (A3)', () => {
+    it('le bouton FX ouvre puis ferme le panneau d’effets de la piste', async () => {
+      audio.mockReturnValue(of(new Blob(['audio'], { type: 'audio/mpeg' })));
+      fixture = TestBed.createComponent(StudioPageComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const element = fixture.nativeElement as HTMLElement;
+      const fx = element.querySelector('[aria-label="Effets de Piste track-1"]') as HTMLButtonElement;
+
+      fx.click();
+      fixture.detectChanges();
+      expect(fx.getAttribute('aria-pressed')).toBe('true');
+      expect(element.querySelector('app-effects-panel')?.textContent).toContain('EQ graphique');
+
+      fx.click();
+      fixture.detectChanges();
+      expect(element.querySelector('app-effects-panel')).toBeNull();
+    });
+  });
 });

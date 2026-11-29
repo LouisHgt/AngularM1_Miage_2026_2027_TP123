@@ -84,4 +84,25 @@ describe('StudioStore', () => {
     expect(store.mixer().trackVolumes).toEqual({});
     expect(store.mixer().trackPans).toEqual({});
   });
+
+  it('une piste sans réglage a un EQ à plat ; les effets s’ajoutent après', () => {
+    const store = new StudioStore();
+    expect(store.trackEffects('a').map((effect) => effect.type)).toEqual(['eq']);
+    store.addEffect('a', 'reverb');
+    store.addEffect('a', 'filter');
+    expect(store.trackEffects('a').map((effect) => effect.type)).toEqual(['eq', 'reverb', 'filter']);
+    const [first, second] = store.trackEffects('a').slice(1).map((effect) => effect.id);
+    expect(first).not.toBe(second);
+  });
+
+  it('removeTrack et clear oublient les effets', () => {
+    const store = new StudioStore();
+    store.addTrack(TRACK);
+    store.addEffect(TRACK.id, 'filter');
+    store.addEffect('autre', 'filter');
+    store.removeTrack(TRACK.id);
+    expect(Object.keys(store.effects())).toEqual(['autre']);
+    store.clear();
+    expect(store.effects()).toEqual({});
+  });
 });

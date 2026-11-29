@@ -39,8 +39,46 @@ function fakeContext() {
       context.sources.push(source);
       return source;
     }),
+    // Nœuds des effets (A3) : l'EQ par défaut crée un filtre par bande.
+    sampleRate: 44100,
+    filters: [] as { type: string; gain: { value: number }; connect: ReturnType<typeof vi.fn> }[],
+    createBiquadFilter: vi.fn(() => {
+      const node = {
+        context,
+        type: 'peaking',
+        frequency: { value: 350 },
+        Q: { value: 1 },
+        gain: { value: 0 },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      };
+      context.filters.push(node);
+      return node;
+    }),
+    createDynamicsCompressor: vi.fn(() => ({
+      context,
+      ...Object.fromEntries(['threshold', 'knee', 'ratio', 'attack', 'release'].map((key) => [key, { value: 0 }])),
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    })),
+    createConvolver: vi.fn(() => ({ context, buffer: null, connect: vi.fn(), disconnect: vi.fn() })),
+    createBuffer: vi.fn((channels: number, length: number) => {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { length, getChannelData: (index: number) => data[index] };
+    }),
   };
   return context;
+}
+
+type FakeContext = ReturnType<typeof fakeContext>;
+
+/** Gain (volume) de la piste n : c'est le nœud branché sur sa balance. */
+function channelGain(context: FakeContext, index: number) {
+  const gain = context.gains.find((node) => node.connect.mock.calls.some(([target]) => target === context.panners[index]));
+  if (!gain) {
+    throw new Error(`Aucun gain branché sur la balance ${index}`);
+  }
+  return gain;
 }
 
 const track = (id: string, duration = 100, kind: StudioTrack['kind'] = 'stem'): StudioTrack => ({
@@ -198,16 +236,15 @@ describe('PlaybackEngineService', () => {
 
   describe('mute et solo', () => {
     /** Gain de la piste n (le gain 0 est le bus maître). */
-    const trackGain = (index: number) => context.gains[index + 1].gain.value;
+    const trackGain = (index: number) => channelGain(context, index).gain.value;
 
     it('chaque piste passe par son gain puis sa balance, puis le bus maître', async () => {
       await engine.play();
       const master = context.gains[0];
-      expect(context.sources[0].connect).toHaveBeenCalledWith(context.gains[1]);
-      expect(context.gains[1].connect).toHaveBeenCalledWith(context.panners[0]);
+      expect(context.panners).toHaveLength(2);
+      expect(channelGain(context, 0)).not.toBe(channelGain(context, 1));
       expect(context.panners[0].connect).toHaveBeenCalledWith(master);
-      expect(context.sources[1].connect).toHaveBeenCalledWith(context.gains[2]);
-      expect(context.gains[2].connect).toHaveBeenCalledWith(context.panners[1]);
+      expect(context.panners[1].connect).toHaveBeenCalledWith(master);
     });
 
     it('une piste coupée démarre avec un gain à 0', async () => {
@@ -252,7 +289,7 @@ describe('PlaybackEngineService', () => {
   });
 
   describe('volume et balance (A2)', () => {
-    const trackGain = (index: number) => context.gains[index + 1].gain.value;
+    const trackGain = (index: number) => channelGain(context, index).gain.value;
 
     it('démarre chaque piste avec son volume et sa balance', async () => {
       store.setTrackVolume('voix', 0.4);
@@ -294,11 +331,62 @@ describe('PlaybackEngineService', () => {
 
     it('lisse les changements quand le navigateur sait le faire, pour éviter les clics', async () => {
       await engine.play();
-      const param = context.gains[1].gain as { value: number; setTargetAtTime?: ReturnType<typeof vi.fn> };
+      const param = channelGain(context, 0).gain as { value: number; setTargetAtTime?: ReturnType<typeof vi.fn> };
       param.setTargetAtTime = vi.fn();
       store.setTrackVolume('voix', 0.2);
       TestBed.tick();
       expect(param.setTargetAtTime).toHaveBeenCalledWith(0.2, context.currentTime, expect.any(Number));
+    });
+  });
+
+  describe('chaîne d’effets (A3)', () => {
+    const eqFilters = () => context.filters.length;
+
+    it('chaque piste traverse un EQ (7 bandes) avant son volume', async () => {
+      await engine.play();
+      expect(eqFilters()).toBe(14);
+      expect(context.filters.slice(0, 7).map((filter) => filter.type)).toEqual([
+        'lowshelf',
+        'peaking',
+        'peaking',
+        'peaking',
+        'peaking',
+        'peaking',
+        'highshelf',
+      ]);
+    });
+
+    it('garde les canaux et leurs effets pendant un déplacement : seules les sources changent', async () => {
+      await engine.play();
+      await engine.seek(30);
+      engine.pause();
+      await engine.play();
+      expect(context.sources).toHaveLength(6);
+      expect(eqFilters()).toBe(14);
+    });
+
+    it('ajoute un effet pendant la lecture sans relancer les sources', async () => {
+      await engine.play();
+      store.addEffect('voix', 'filter');
+      TestBed.tick();
+      expect(eqFilters()).toBe(15);
+      expect(context.filters[14].type).toBe('lowpass');
+      expect(context.sources).toHaveLength(2);
+    });
+
+    it('applique un réglage d’EQ en direct', async () => {
+      await engine.play();
+      store.setEffectParam('voix', 'voix:eq', 'b1k', 5);
+      TestBed.tick();
+      expect(context.filters[3].gain.value).toBe(5);
+    });
+
+    it('retirer une piste débranche son canal et ses effets', async () => {
+      await engine.play();
+      const filter = context.filters[0] as unknown as { disconnect: ReturnType<typeof vi.fn> };
+      store.removeTrack('voix');
+      TestBed.tick();
+      expect(filter.disconnect).toHaveBeenCalled();
     });
   });
 });
