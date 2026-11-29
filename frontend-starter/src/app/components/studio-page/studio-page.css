@@ -49,3 +49,70 @@ progress {
   background: #9b2c2c;
   color: #ffffff;
 }
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.transport-play {
+  min-width: 7.5rem;
+}
+
+.transport-time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.1rem;
+}
+
+.track-list {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.track-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 14rem) 1fr;
+  gap: 0.4rem 1rem;
+  align-items: center;
+}
+
+.track-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.track-row .preview-progress {
+  grid-column: 2;
+}
+
+@media (max-width: 640px) {
+  .track-row {
+    grid-template-columns: 1fr;
+  }
+
+  .track-row .preview-progress {
+    grid-column: 1;
+  }
+}
+
+.muted-badge {
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #fbe9e7;
+  color: #8c1d18;
+  font-size: 0.75rem;
+}
+
+app-waveform.muted {
+  opacity: 0.45;
+}

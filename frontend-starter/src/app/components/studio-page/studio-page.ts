@@ -4,13 +4,17 @@ import { catchError, from, of, switchMap, take } from 'rxjs';
 import { AudioContextService } from '../../shared/services/audio-context.service';
 import { StemSeparationMode } from '../../shared/models/stem-separation.model';
 import { STEM_SEPARATION_MODELS, StemSeparationService } from '../../shared/services/stem-separation.service';
+import { PlaybackEngineService } from '../../shared/services/playback-engine.service';
 import { StudioStore } from '../../shared/services/studio.store';
 import { TrackPreviewService } from '../../shared/services/track-preview.service';
 import { TrackService } from '../../shared/services/track.service';
 import { apiErrorMessage } from '../../shared/utils/api-error';
+import { StudioTrack } from '../../shared/models/studio-track.model';
+import { WaveformComponent } from '../waveform/waveform';
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, WaveformComponent],
+  host: { '(document:keydown.space)': 'onSpace($event)' },
   templateUrl: './studio-page.html',
   styleUrl: './studio-page.css',
 })
@@ -20,6 +24,7 @@ export class StudioPageComponent {
   private readonly audioContext = inject(AudioContextService);
   readonly stemSeparation = inject(StemSeparationService);
   readonly preview = inject(TrackPreviewService);
+  readonly engine = inject(PlaybackEngineService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly studio = inject(StudioStore);
@@ -31,6 +36,7 @@ export class StudioPageComponent {
   constructor() {
     // Le store est un singleton : on repart d'un studio vide pour ne montrer que le morceau ouvert.
     this.preview.stop();
+    this.engine.stop();
     this.studio.clear();
     this.stemSeparation.reset();
     const subscription = this.route.paramMap
@@ -80,8 +86,48 @@ export class StudioPageComponent {
     this.destroyRef.onDestroy(() => this.stemSeparation.dispose());
     this.destroyRef.onDestroy(() => {
       this.preview.stop();
+      this.engine.stop();
       this.studio.clear();
     });
+  }
+
+  /** Lecture ou pause de toutes les pistes ; coupe l'écoute individuelle d'une piste. */
+  togglePlay(): void {
+    this.preview.stop();
+    void this.engine.togglePlay();
+  }
+
+  stopPlayback(): void {
+    this.engine.stop();
+  }
+
+  seekTo(seconds: number): void {
+    void this.engine.seek(seconds);
+  }
+
+  /** Écoute d'une seule piste (B1) : met d'abord le morceau complet en pause. */
+  previewTrack(track: StudioTrack): void {
+    this.engine.pause();
+    void this.preview.toggle(track);
+  }
+
+  mutedReason(track: StudioTrack): string {
+    return track.kind === 'original'
+      ? 'Les stems redonnent déjà le morceau : l’original est coupé pour ne pas doubler le son.'
+      : 'Piste coupée.';
+  }
+
+  /** Espace lance ou met en pause, sauf dans un champ ou sur un bouton (qui gèrent déjà Espace). */
+  onSpace(event: Event): void {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, button, a, [contenteditable="true"]')) {
+      return;
+    }
+    if (this.loading() || this.error() || this.studio.tracks().length === 0) {
+      return;
+    }
+    event.preventDefault();
+    this.togglePlay();
   }
 
   draftLabel(): string {

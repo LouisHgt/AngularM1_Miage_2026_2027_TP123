@@ -30,6 +30,11 @@ export class StudioStore {
     });
   }
 
+  /** Met à jour une partie de l'état du mixage (transport, volumes…). */
+  updateMixer(patch: Partial<MixerState>): void {
+    this.mixer.update((state) => ({ ...state, ...patch }));
+  }
+
   /** Vide le studio : à appeler quand on ouvre ou quitte le studio d'un morceau. */
   clear(): void {
     this.tracks.set([]);
