@@ -1,0 +1,50 @@
+:host {
+  display: block;
+}
+
+.eq {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #f4f8f7;
+  border-radius: 8px;
+  touch-action: none;
+}
+
+.grid line {
+  stroke: #dbe6e3;
+  stroke-width: 1;
+}
+
+.grid .zero {
+  stroke: #9fb8b1;
+}
+
+.grid text {
+  fill: #5b716b;
+  font-size: 10px;
+}
+
+.curve {
+  fill: none;
+  stroke: #1f6f5c;
+  stroke-width: 2.5;
+}
+
+.handle {
+  fill: #ffffff;
+  stroke: #1f6f5c;
+  stroke-width: 2.5;
+  cursor: ns-resize;
+}
+
+.handle:focus-visible {
+  outline: none;
+  stroke: #b3261e;
+  stroke-width: 4;
+}
+
+.bypassed .curve,
+.bypassed .handle {
+  opacity: 0.4;
+}

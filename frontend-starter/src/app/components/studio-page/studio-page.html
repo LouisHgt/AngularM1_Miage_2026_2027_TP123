@@ -86,7 +86,11 @@
       <h2>Pistes</h2>
       <ul class="track-list">
         @for (track of studio.tracks(); track track.id) {
-          <li class="track-row" [class.silent]="!engine.audibleIds().has(track.id)">
+          <li
+            class="track-row"
+            [class.silent]="!engine.audibleIds().has(track.id)"
+            [class.selected]="studio.mixer().selectedTrackId === track.id"
+          >
             <div class="channel" role="group" [attr.aria-label]="'Réglages de ' + track.name">
               <div class="channel-title">
                 <strong>{{ track.name }}</strong>
@@ -112,6 +116,16 @@
                   (click)="studio.toggleSolo(track.id)"
                 >
                   S
+                </button>
+                <button
+                  type="button"
+                  class="toggle fx"
+                  [attr.aria-pressed]="studio.mixer().selectedTrackId === track.id"
+                  [attr.aria-label]="'Effets de ' + track.name"
+                  title="Ouvrir la chaîne d’effets de la piste"
+                  (click)="toggleEffects(track.id)"
+                >
+                  FX
                 </button>
                 <app-knob
                   label="Volume"
@@ -148,5 +162,13 @@
         }
       </ul>
     </div>
+    @if (selectedTrack(); as track) {
+      <app-effects-panel
+        class="card"
+        [trackId]="track.id"
+        [trackName]="track.name"
+        (closed)="studio.selectTrack(null)"
+      />
+    }
   }
 </section>

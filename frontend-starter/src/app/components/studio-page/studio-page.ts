@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, from, of, switchMap, take } from 'rxjs';
 import { AudioContextService } from '../../shared/services/audio-context.service';
@@ -9,13 +9,14 @@ import { StudioStore } from '../../shared/services/studio.store';
 import { TrackService } from '../../shared/services/track.service';
 import { apiErrorMessage } from '../../shared/utils/api-error';
 import { StudioTrack } from '../../shared/models/studio-track.model';
+import { EffectsPanelComponent } from '../effects-panel/effects-panel';
 import { KnobComponent } from '../knob/knob';
 import { WaveformComponent } from '../waveform/waveform';
 import { trackPan, trackVolume } from '../../shared/models/mixer-state.model';
 import { formatPan, formatVolume } from '../../shared/utils/mixer-format';
 
 @Component({
-  imports: [RouterLink, WaveformComponent, KnobComponent],
+  imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent],
   host: { '(document:keydown.space)': 'onSpace($event)' },
   templateUrl: './studio-page.html',
   styleUrl: './studio-page.css',
@@ -100,6 +101,16 @@ export class StudioPageComponent {
 
   seekTo(seconds: number): void {
     void this.engine.seek(seconds);
+  }
+
+  /** Piste dont la chaîne d'effets est ouverte. */
+  readonly selectedTrack = computed(() => {
+    const id = this.studio.mixer().selectedTrackId;
+    return this.studio.tracks().find((track) => track.id === id) ?? null;
+  });
+
+  toggleEffects(trackId: string): void {
+    this.studio.selectTrack(this.studio.mixer().selectedTrackId === trackId ? null : trackId);
   }
 
   isMuted(trackId: string): boolean {

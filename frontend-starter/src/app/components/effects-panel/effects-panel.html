@@ -1,0 +1,91 @@
+<section class="panel" [attr.aria-label]="'Effets de ' + trackName()">
+  <div class="panel-header">
+    <h2>Effets <span class="track-name">— {{ trackName() }}</span></h2>
+    <button type="button" class="close" (click)="closed.emit()" aria-label="Fermer le panneau d’effets">✕</button>
+  </div>
+
+  <ol class="chain">
+    @for (effect of chain(); track effect.id; let index = $index) {
+      <li class="effect" [class.bypassed]="effect.bypass">
+        <div class="effect-header">
+          <h3>{{ index + 1 }}. {{ definition(effect).label }}</h3>
+          <div class="effect-actions">
+            <button
+              type="button"
+              class="power"
+              [attr.aria-pressed]="!effect.bypass"
+              [attr.aria-label]="'Activer ' + definition(effect).label"
+              (click)="toggleBypass(effect)"
+            >
+              {{ effect.bypass ? 'Inactif' : 'Actif' }}
+            </button>
+            @if (effect.type !== 'eq') {
+              <button
+                type="button"
+                [disabled]="!canMove(index, -1)"
+                [attr.aria-label]="'Monter ' + definition(effect).label"
+                (click)="move(effect, -1)"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                [disabled]="!canMove(index, 1)"
+                [attr.aria-label]="'Descendre ' + definition(effect).label"
+                (click)="move(effect, 1)"
+              >
+                ↓
+              </button>
+            }
+            <button type="button" (click)="reset(effect)" [attr.aria-label]="'Réinitialiser ' + definition(effect).label">
+              ↺
+            </button>
+            @if (effect.type !== 'eq') {
+              <button
+                type="button"
+                class="remove"
+                [attr.aria-label]="'Retirer ' + definition(effect).label"
+                (click)="remove(effect)"
+              >
+                ✕
+              </button>
+            }
+          </div>
+        </div>
+        <p class="description">{{ definition(effect).description }}</p>
+        @if (effect.type === 'eq') {
+          <app-eq-curve [gains]="effect.params" [bypassed]="effect.bypass" (bandChange)="setBand(effect, $event)" />
+        } @else {
+          <div class="params">
+            @for (spec of definition(effect).params; track spec.key) {
+              <app-knob
+                [label]="spec.label"
+                [ariaLabel]="definition(effect).label + ' : ' + spec.label"
+                [value]="effect.params[spec.key]"
+                (valueChange)="setParam(effect, spec.key, $event)"
+                [min]="spec.min"
+                [max]="spec.max"
+                [step]="spec.step"
+                [defaultValue]="spec.defaultValue"
+                [logarithmic]="!!spec.logarithmic"
+                [format]="formatter(spec)"
+              />
+            }
+          </div>
+        }
+      </li>
+    }
+  </ol>
+
+  <div class="add">
+    <label>
+      Ajouter
+      <select [value]="toAdd()" (change)="toAdd.set($any($event.target).value)">
+        @for (option of addable; track option.type) {
+          <option [value]="option.type">{{ option.label }}</option>
+        }
+      </select>
+    </label>
+    <button type="button" (click)="add()">+ Ajouter l’effet</button>
+  </div>
+</section>

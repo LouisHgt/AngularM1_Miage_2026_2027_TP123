@@ -442,3 +442,84 @@ A3 et à l'entrée live de B4).
 
 - Pas encore d'indicateur de niveau : les vu-mètres sont la mission B3.
 - Les réglages ne sont pas sauvegardés : ils sont perdus en quittant le studio.
+
+## Mission A3 — Chaîne d'effets
+
+### Objectif
+
+Donner à chaque piste une chaîne d'effets modulaire, avec l'EQ graphique toujours en
+tête (cahier des charges), puis un filtre, un compresseur et une reverb, que l'on peut
+ajouter, retirer, réordonner et régler pendant la lecture.
+
+### Fonctionnalités réalisées
+
+- Bouton **FX** sur chaque piste : il ouvre le panneau d'effets de la piste et la met en évidence.
+- **EQ graphique** à 7 bandes (plateau 60 Hz ; cloches 150 Hz, 400 Hz, 1 kHz, 2,5 kHz,
+  6 kHz ; plateau 12 kHz ; ±12 dB). Sa courbe est **éditable** : on glisse les poignées
+  ou on utilise le clavier. Toujours en première position ; on ne peut ni le retirer
+  ni le déplacer.
+- **Filtre** passe-bas (coupure en Hz sur une échelle logarithmique, résonance).
+- **Compresseur** (seuil, ratio, attaque, relâche, gain de compensation).
+- **Reverb** à convolution (mélange, durée).
+- Pour chaque effet : Actif/Inactif (contournement), ↑/↓ pour changer l'ordre,
+  ↺ pour réinitialiser, ✕ pour retirer.
+- Tout s'applique **en direct**, sans relancer la lecture.
+
+### Choix techniques
+
+- **Interface `AudioEffect`** (`shared/models/audio-effect.model.ts`) :
+  `{ id, type, input, output, update(params, bypass), dispose() }`. Les effets se
+  chaînent tous de la même façon (`précédent.output → effet.input`). Rémi pourra
+  réutiliser ce format pour la chaîne d'entrée live (B4).
+- `BaseEffect` gère l'entrée, la sortie et le contournement
+  (`input → output` direct quand l'effet est inactif). Chaque effet ne décrit que son
+  traitement : `EqEffect` (7 `BiquadFilterNode` en série), `FilterEffect`,
+  `CompressorEffect` (`DynamicsCompressorNode` + gain), `ReverbEffect`
+  (`ConvolverNode` avec une réponse impulsionnelle synthétique, et un mélange
+  direct/réverbéré à puissance constante).
+- **Catalogue** `EFFECT_DEFINITIONS` : libellé, paramètres (bornes, pas, unité,
+  valeur par défaut) et fabrique de chaque effet. L'interface (boutons rotatifs) et
+  le store (bornes) lisent ces mêmes descriptions.
+- **État** : `StudioStore.effects` (Signal séparé de `mixer`, qui change à chaque
+  rafraîchissement de la position). Les règles de la chaîne sont des fonctions pures
+  (`shared/audio/effect-chain.ts`) : l'EQ reste en tête, les paramètres sont bornés,
+  et la chaîne d'origine n'est jamais modifiée.
+- **Moteur** : graphe d'une piste =
+  `source → entrée → EQ → effets → volume → balance → master`.
+  - Les canaux sont maintenant **persistants** : seules les sources sont recréées à
+    chaque lecture ou déplacement. La reverb ne recalcule donc pas sa réponse
+    impulsionnelle à chaque clic, et sa queue continue après une pause.
+  - `syncEffects` crée les effets ajoutés, débranche les effets retirés, applique les
+    réglages, et ne rebranche la chaîne que si la liste ou l'ordre change.
+- **Courbe de l'EQ** : calculée en TypeScript avec les formules de l'« Audio EQ
+  Cookbook », celles du `BiquadFilterNode`. Elle est testable sans navigateur. Les
+  poignées sont des `role="slider"` (flèches ±0,5 dB, Page ±3 dB, Retour arrière = 0).
+- Bouton rotatif : nouvelle option `logarithmic` pour les fréquences (chaque octave
+  occupe la même course).
+- Les changements de paramètres sont lissés (`setTargetAtTime`) pour éviter les clics.
+
+### Tests et vérifications
+
+- Nouveaux tests :
+  - `effect-chain.spec.ts` (9) : règles de la chaîne.
+  - `eq-response.spec.ts` (7) : courbe plate, cloche ±6 dB, plateaux, addition des bandes.
+  - `effects.spec.ts` (10) : branchements réels de chaque effet, contournement,
+    conversions ms → s et dB → gain, mélange à puissance constante, réponse
+    impulsionnelle recalculée seulement si la durée change.
+  - `eq-curve.spec.ts` (5) et `effects-panel.spec.ts` (5).
+  - `knob.spec.ts` (+2, échelle log), `studio.store.spec.ts` (+2),
+    `playback-engine.service.spec.ts` (+5 : EQ avant le volume, canaux conservés
+    pendant un déplacement, effet ajouté sans relancer, réglage en direct, piste
+    retirée débranchée), `studio-page.spec.ts` (+1, bouton FX).
+- `npm test` : 176 tests passent dans 23 fichiers. `npm run build` passe.
+- Navigateur, pendant la lecture des stems (aucune source relancée) :
+  - EQ de Voix à +7 dB à 1 kHz au clavier, poignée 150 Hz glissée à la souris jusqu'à -10,5 dB.
+  - Filtre puis Reverb ajoutés : chaîne `eq → filter → reverb` dans les nœuds Web Audio.
+- Défaut corrigé pendant la vérification : le titre du panneau était dans une balise
+  `<header>`, stylée globalement comme la barre du site.
+
+### Limites et suites
+
+- Le filtre est seulement passe-bas (pas de passe-haut ni de passe-bande).
+- Pas d'indicateur de réduction de gain sur le compresseur.
+- Les réglages d'effets ne sont pas sauvegardés en quittant le studio.

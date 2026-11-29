@@ -457,3 +457,77 @@ pull request de `dev-louis` vers `dev`.
 - La règle du solo : s'il y a au moins un solo, seules les pistes en solo sont audibles.
 - Pourquoi `channelSettings` est un `computed` avec une égalité personnalisée.
 - Comment le bouton rotatif reste accessible au clavier et aux lecteurs d'écran.
+
+
+# Rapport d'usage de l'IA - TP5 : chaîne d'effets (A3)
+
+## Outil et modèle
+
+Claude Code (application de bureau), modèle Claude Opus 5.5.
+
+## Objectif
+
+Mission A3 : interface `AudioEffect`, EQ graphique éditable en premier, filtre,
+compresseur, reverb, ajout, retrait et ordre des effets.
+
+## Prompt principal
+
+« Oui, lance A3 ».
+
+## Plan proposé par l'agent
+
+1. Écrire le modèle `AudioEffect` et une base commune (entrée, sortie, contournement).
+2. Écrire les quatre effets et leur catalogue de paramètres.
+3. Écrire les règles de la chaîne en fonctions pures, et les actions du store.
+4. Brancher la chaîne dans le moteur, avec des canaux persistants.
+5. Faire la courbe d'EQ éditable (calcul de la réponse en TypeScript) et le panneau d'effets.
+6. Écrire les tests et vérifier dans le navigateur.
+
+## Vérifications réalisées par l'agent
+
+- `npm test` : 176 tests passent. `npm run build` passe.
+- Navigateur : EQ au clavier et à la souris, ajout d'effets pendant la lecture,
+  nœuds Web Audio inspectés.
+- Points corrigés en cours de route :
+  - les tests du moteur repéraient le gain de chaque piste par son ordre de création,
+    qui a changé avec les nœuds d'effets ; ils le repèrent maintenant par son branchement ;
+  - un test de la courbe ne vérifiait pas ce que son nom annonçait ;
+  - le style global des `<header>` s'appliquait au panneau.
+
+## Vérifications réalisées par le binôme
+
+- À faire : écoute de chaque effet (EQ, coupure du filtre, compression, reverb).
+
+## Erreurs ou propositions rejetées
+
+| Proposition | Décision et raison |
+|---|---|
+| Recréer les canaux à chaque lecture (comme dans A1/A2) | abandonné : la reverb recalculait sa réponse impulsionnelle et perdait sa queue à chaque déplacement |
+| Dessiner la courbe avec `getFrequencyResponse()` | écarté : il faut un `AudioContext`, et le calcul en TypeScript se teste sans navigateur |
+| Ranger les effets dans `MixerState` | écarté : `mixer` change à chaque rafraîchissement de la position, ce qui aurait relancé la synchronisation des effets |
+| Une aide de test partagée pour le faux `AudioContext` | écartée : elle aurait été compilée avec l'application, qui ne connaît pas `vi` |
+
+## Fichiers modifiés ou créés
+
+| Fichier (depuis `frontend-starter/src/app`) | Rôle |
+|---|---|
+| `shared/models/audio-effect.model.ts` | interface `AudioEffect`, état et paramètres |
+| `shared/audio/effects/*` | `BaseEffect`, EQ, filtre, compresseur, reverb |
+| `shared/audio/effect-definitions.ts` | catalogue, valeurs par défaut, affichage des valeurs |
+| `shared/audio/effect-chain.ts` | règles de la chaîne (fonctions pures) |
+| `shared/audio/eq-response.ts` | réponse en fréquence de l'EQ |
+| `shared/audio/audio-param.ts` | changement de paramètre lissé (sorti du moteur) |
+| `shared/services/studio.store.ts` | Signal `effects` et actions |
+| `shared/services/playback-engine.service.ts` | canaux persistants et chaîne d'effets |
+| `components/eq-curve/*`, `components/effects-panel/*` | courbe éditable et panneau |
+| `components/knob/knob.ts` | échelle logarithmique |
+| `components/studio-page/*` | bouton FX et panneau |
+| fichiers `*.spec.ts` | tests |
+
+## Ce que chaque membre sait expliquer sans l'agent
+
+- Pourquoi chaque effet expose un `input` et un `output`, et comment se fait le contournement.
+- Pourquoi l'EQ est un `BiquadFilterNode` par bande, en série, et pourquoi les dB s'additionnent.
+- Comment une reverb à convolution fonctionne, et ce qu'est une réponse impulsionnelle.
+- Pourquoi le mélange direct/réverbéré utilise un cosinus et un sinus.
+- Pourquoi les canaux sont gardés d'une lecture à l'autre, alors que les sources sont recréées.

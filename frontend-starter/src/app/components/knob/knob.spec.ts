@@ -84,4 +84,17 @@ describe('KnobComponent', () => {
     fixture.componentRef.setInput('value', 0.5);
     expect(fixture.componentInstance.valueArc()).not.toBe('');
   });
+
+  describe('échelle logarithmique', () => {
+    it('place 200 Hz au tiers de la course entre 20 Hz et 20 kHz', async () => {
+      await create({ min: 20, max: 20000, step: 1, value: 200, logarithmic: true });
+      expect(fixture.componentInstance.ratio()).toBeCloseTo(1 / 3);
+    });
+
+    it('une flèche avance de 1 % de la course, pas de 1 Hz', async () => {
+      await create({ min: 20, max: 20000, step: 1, value: 1000, logarithmic: true });
+      key('ArrowUp');
+      expect(changes.at(-1)).toBe(Math.round(1000 * Math.pow(1000, 0.01)));
+    });
+  });
 });

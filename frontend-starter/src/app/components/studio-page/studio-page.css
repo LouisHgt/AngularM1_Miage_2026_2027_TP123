@@ -107,6 +107,28 @@ progress {
   color: #3d2c00;
 }
 
+.toggle.fx {
+  width: auto;
+  padding: 0 0.45rem;
+}
+
+.toggle.fx[aria-pressed='true'] {
+  background: #1f6f5c;
+  border-color: #1f6f5c;
+  color: #ffffff;
+}
+
+.track-row.selected {
+  outline: 2px solid #1f6f5c;
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+app-effects-panel {
+  display: block;
+  margin-top: 1rem;
+}
+
 .track-row.silent app-waveform {
   opacity: 0.4;
 }
