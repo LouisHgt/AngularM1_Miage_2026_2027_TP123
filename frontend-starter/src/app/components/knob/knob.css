@@ -50,6 +50,9 @@ svg {
 }
 
 .caption {
+  /* Un parent peut masquer la légende (--knob-caption: none) quand la place manque ;
+     la valeur reste dans l'info-bulle et pour les lecteurs d'écran. */
+  display: var(--knob-caption, inline);
   font-size: 0.72rem;
   color: #3f5a53;
   white-space: nowrap;

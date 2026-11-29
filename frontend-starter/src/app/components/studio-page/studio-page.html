@@ -1,70 +1,85 @@
-<section>
-  <a routerLink="/tracks">← Retour à la bibliothèque</a>
-  <div class="hero">
-    <p class="eyebrow">STUDIO</p>
-    <h1>Studio audio</h1>
-    <p>Toutes les pistes du projet sont jouées ensemble. Clique sur une forme d’onde pour te déplacer, Espace pour lancer ou mettre en pause.</p>
+<section class="studio" [class.has-fx]="selectedTrack()">
+  <!-- Barre du haut : retour, titre du morceau, séparation IA. -->
+  <div class="topbar">
+    <a class="back" routerLink="/tracks">← Bibliothèque</a>
+    <div class="title">
+      <p class="eyebrow">STUDIO</p>
+      <h1>{{ songTitle }}</h1>
+    </div>
+
+    @if (!loading() && !error()) {
+      <div class="separation" role="group" aria-label="Séparer les stems">
+        <label class="separation-mode">
+          <span class="visually-hidden">Traitement de la séparation</span>
+          <select
+            [value]="selectedSeparationMode()"
+            (change)="selectedSeparationMode.set($any($event.target).value)"
+            [disabled]="stemSeparation.status() === 'running'"
+            title="Rapide : Spleeter. Qualité : Demucs, plus précis mais plus long."
+          >
+            <option value="fast">Rapide</option>
+            <option value="quality">Qualité (plus lent)</option>
+          </select>
+        </label>
+        <button type="button" (click)="separateOriginal()" [disabled]="stemSeparation.status() === 'running'">
+          {{ stemSeparation.status() === 'running' ? 'Séparation en cours…' : 'Séparer les stems' }}
+        </button>
+      </div>
+    }
   </div>
 
   @if (loading()) {
-    <p role="status">Chargement de la piste…</p>
+    <p class="card state" role="status">Chargement de la piste…</p>
   } @else if (error()) {
-    <p class="error" role="alert">{{ error() }}</p>
+    <p class="card state error" role="alert">{{ error() }}</p>
   } @else {
-    <div class="card separation-card">
-      <h2>Séparer les stems</h2>
-      <p>Choisis le compromis entre vitesse et précision avant de lancer le modèle IA.</p>
-      <label>
-        Traitement
-        <select
-          [value]="selectedSeparationMode()"
-          (change)="selectedSeparationMode.set($any($event.target).value)"
-          [disabled]="stemSeparation.status() === 'running'"
-        >
-          <option value="fast">Rapide</option>
-          <option value="quality">Qualité (plus lent)</option>
-        </select>
-      </label>
-      <button
-        type="button"
-        (click)="separateOriginal()"
-        [disabled]="stemSeparation.status() === 'running'"
-      >
-        {{ stemSeparation.status() === 'running' ? 'Séparation en cours…' : 'Lancer la séparation' }}
-      </button>
-      @if (stemSeparation.status() === 'running') {
-        <p role="status">{{ stemSeparation.message() }} ({{ stemSeparation.progress() }} %)</p>
-        <progress [value]="stemSeparation.progress()" max="100"></progress>
-      }
-      @if (stemSeparation.status() === 'done') {
-        <p class="success" role="status">{{ stemSeparation.message() }}</p>
-      }
-      @if (separationError()) {
-        <p class="error" role="alert">{{ separationError() }}</p>
-      }
-      @if (stemSeparation.draft()) {
-        <p class="draft-info" role="status">{{ draftLabel() }}</p>
-        <button
-          type="button"
-          class="danger-button"
-          (click)="deleteDraft()"
-          [disabled]="stemSeparation.status() === 'running'"
-        >
-          Supprimer le brouillon
-        </button>
-      }
-      @if (stemSeparation.draftNotice()) {
-        <p class="draft-info" role="status">{{ stemSeparation.draftNotice() }}</p>
-      }
-      @if (stemSeparation.draftError()) {
-        <p class="error" role="alert">{{ stemSeparation.draftError() }}</p>
-      }
-    </div>
+    <!-- Messages de la séparation et du brouillon : une ligne discrète sous la barre. -->
+    @if (hasSeparationMessage()) {
+      <div class="messages">
+        @if (stemSeparation.status() === 'running') {
+          <span role="status">{{ stemSeparation.message() }} ({{ stemSeparation.progress() }} %)</span>
+          <progress [value]="stemSeparation.progress()" max="100"></progress>
+        }
+        @if (stemSeparation.status() === 'done') {
+          <span class="success" role="status">{{ stemSeparation.message() }}</span>
+        }
+        @if (separationError()) {
+          <span class="error" role="alert">{{ separationError() }}</span>
+        }
+        @if (stemSeparation.draft()) {
+          <span class="draft-info" role="status">{{ draftLabel() }}</span>
+          <button
+            type="button"
+            class="danger-button"
+            (click)="deleteDraft()"
+            [disabled]="stemSeparation.status() === 'running'"
+          >
+            Supprimer le brouillon
+          </button>
+        }
+        @if (stemSeparation.draftNotice()) {
+          <span class="draft-info" role="status">{{ stemSeparation.draftNotice() }}</span>
+        }
+        @if (stemSeparation.draftError()) {
+          <span class="error" role="alert">{{ stemSeparation.draftError() }}</span>
+        }
+        @if (engine.preparing()) {
+          <span class="preparing" role="status">Préparation de la vitesse et de la tonalité…</span>
+        }
+        @if (engine.error()) {
+          <span class="error" role="alert">{{ engine.error() }}</span>
+        }
+      </div>
+    }
+
+    <!-- Transport : lecture, boucle, vitesse et tonalité, temps, volume général. -->
     <div class="card transport" role="group" aria-label="Transport">
-      <button type="button" class="transport-play" (click)="togglePlay()">
-        {{ engine.isPlaying() ? '⏸ Pause' : '▶ Lecture' }}
-      </button>
-      <button type="button" (click)="stopPlayback()">⏹ Stop</button>
+      <div class="transport-buttons">
+        <button type="button" class="transport-play" (click)="togglePlay()">
+          {{ engine.isPlaying() ? '⏸ Pause' : '▶ Lecture' }}
+        </button>
+        <button type="button" (click)="stopPlayback()">⏹ Stop</button>
+      </div>
       <div class="loop-controls" role="group" aria-label="Boucle A–B">
         <button
           type="button"
@@ -87,9 +102,6 @@
           <button type="button" class="loop-clear" (click)="studio.clearLoop()" aria-label="Effacer la boucle">✕</button>
         }
       </div>
-      <span class="transport-time">
-        {{ formatTime(engine.position()) }} / {{ formatTime(engine.duration()) }}
-      </span>
       <div class="pitch-controls" role="group" aria-label="Vitesse et tonalité">
         <app-knob
           label="Vitesse"
@@ -102,7 +114,7 @@
           [defaultValue]="1"
           [bipolar]="true"
           [format]="formatRate"
-          [size]="38"
+          [size]="34"
         />
         <app-knob
           label="Tonalité"
@@ -115,9 +127,12 @@
           [defaultValue]="0"
           [bipolar]="true"
           [format]="formatSemitones"
-          [size]="38"
+          [size]="34"
         />
       </div>
+      <span class="transport-time">
+        {{ formatTime(engine.position()) }} / {{ formatTime(engine.duration()) }}
+      </span>
       <app-knob
         class="master-knob"
         label="Général"
@@ -127,16 +142,13 @@
         [max]="1.5"
         [defaultValue]="1"
         [format]="formatVolume"
+        [size]="34"
       />
     </div>
-    @if (engine.preparing()) {
-      <p class="preparing" role="status">Préparation de la vitesse et de la tonalité…</p>
-    }
-    @if (engine.error()) {
-      <p class="error" role="alert">{{ engine.error() }}</p>
-    }
-    <div class="card">
-      <h2>Pistes</h2>
+
+    <!-- Pistes : réglages à gauche, forme d'onde à droite. Défilement interne si besoin. -->
+    <div class="card tracks">
+      <h2 class="visually-hidden">Pistes</h2>
       <ul class="track-list">
         @for (track of studio.tracks(); track track.id) {
           <li
@@ -145,9 +157,9 @@
             [class.selected]="studio.mixer().selectedTrackId === track.id"
           >
             <div class="channel" role="group" [attr.aria-label]="'Réglages de ' + track.name">
-              <div class="channel-title">
-                <strong>{{ track.name }}</strong>
-                <small>({{ track.kind }})</small>
+              <div class="channel-title" [title]="track.name">
+                <strong>{{ shortName(track) }}</strong>
+                <small>{{ kindLabel(track) }}</small>
               </div>
               <div class="channel-controls">
                 <button
@@ -181,17 +193,17 @@
                   FX
                 </button>
                 <app-knob
-                  label="Volume"
+                  label="Vol."
                   [ariaLabel]="'Volume de ' + track.name"
                   [value]="volume(track.id)"
                   (valueChange)="studio.setTrackVolume(track.id, $event)"
                   [max]="1.5"
                   [defaultValue]="1"
                   [format]="formatVolume"
-                  [size]="36"
+                  [size]="30"
                 />
                 <app-knob
-                  label="Balance"
+                  label="Bal."
                   [ariaLabel]="'Balance de ' + track.name"
                   [value]="pan(track.id)"
                   (valueChange)="studio.setTrackPan(track.id, $event)"
@@ -200,7 +212,7 @@
                   [defaultValue]="0"
                   [bipolar]="true"
                   [format]="formatPan"
-                  [size]="36"
+                  [size]="30"
                 />
               </div>
             </div>
@@ -218,13 +230,17 @@
         }
       </ul>
     </div>
+
+    <!-- Rack d'effets de la piste choisie, dans l'ordre où le son les traverse. -->
     @if (selectedTrack(); as track) {
       <app-effects-panel
-        class="card"
+        class="card fx-dock"
         [trackId]="track.id"
-        [trackName]="track.name"
+        [trackName]="shortName(track)"
         (closed)="studio.selectTrack(null)"
       />
+    } @else {
+      <p class="card fx-hint">Effets : clique sur <strong>FX</strong> d’une piste pour ouvrir sa chaîne (EQ, filtre, compresseur, reverb).</p>
     }
   }
 </section>

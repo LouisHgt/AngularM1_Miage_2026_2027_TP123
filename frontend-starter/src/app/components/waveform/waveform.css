@@ -5,7 +5,7 @@
 
 .waveform {
   position: relative;
-  height: 64px;
+  height: var(--waveform-height, 64px);
   border-radius: 6px;
   background: #eef4f2;
   cursor: pointer;

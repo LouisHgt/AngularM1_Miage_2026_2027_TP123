@@ -676,3 +676,64 @@ changer sa vitesse, pour travailler un passage difficile ou jouer dans une autre
 - Le time-stretch a un léger « grain » aux vitesses extrêmes ; c'est attendu.
 - Le passage entre le mode natif et Signalsmith relance la lecture : on entend une
   courte reprise (~0,1 s) au moment du changement.
+
+## Mise en page du studio sur une seule page
+
+### Objectif
+
+Retrouver la disposition prévue dans `PLAN_PROJET.md` : tout le studio visible d'un
+coup d'œil, comme dans un logiciel de musique, au lieu d'une longue page à faire défiler.
+
+### Disposition
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ ← Bibliothèque  « Titre du morceau »        [Rapide ▾] [Séparer]      │ barre
+│ messages (séparation, brouillon, préparation) sur une ligne           │
+├──────────────────────────────────────────────────────────────────────┤
+│ ▶ ⏹ │ 🔁 A B 0:28.9→0:39.6 ✕ │ Vitesse Tonalité │ 0:12 / 2:26  Général │ transport
+├───────────────┬──────────────────────────────────────────────────────┤
+│ Voix  M S FX ◯◯│ forme d'onde + boucle + tête de lecture               │ pistes
+│ …             │ (défilement interne)                                  │
+├───────────────┴──────────────────────────────────────────────────────┤
+│ Effets — Voix : [EQ] ▸ [Filtre] ▸ [Reverb] ▸ [+ Ajouter]              │ rack
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### Choix techniques
+
+- **Grille CSS** de cinq lignes ; seule la liste des pistes prend la hauteur restante et
+  défile à l'intérieur. La hauteur du studio est calculée à l'affichage et au
+  redimensionnement (fenêtre moins la position du studio et la marge basse de `<main>`).
+- Le studio est plus large que le reste du site (jusqu'à 1500 px, centré), parce que
+  les formes d'onde ont besoin de place.
+- **Rack d'effets horizontal** : les effets sont côte à côte dans l'ordre du signal,
+  comme des pédales, avec « + Ajouter » en bout de chaîne. Sans piste choisie, une
+  ligne explique comment l'ouvrir.
+- **Écran peu haut** (≤ 860 px, portable 13 pouces) : formes d'onde de 48 px, descriptions
+  des effets en info-bulle, légendes des boutons de piste masquées (la valeur reste
+  dans l'info-bulle et pour les lecteurs d'écran, via `--knob-caption`).
+- **Petit écran** (< 900 px de large ou < 600 px de haut) : les zones s'empilent et la
+  page défile normalement ; sur téléphone, le rack d'effets passe en colonne.
+- **Titre du morceau** : l'API n'a pas de route pour lire une seule piste, donc la
+  bibliothèque le transmet dans l'état de navigation (`[state]` sur le lien). Le
+  navigateur garde cet état au rechargement (`history.state`). La piste originale
+  porte ce titre, et les stems deviennent « Titre — Voix ».
+- **Noms courts** dans la console : « Original », « Voix », « Batterie »… Le nom complet
+  reste dans l'info-bulle et dans les noms accessibles des boutons.
+
+### Vérifications
+
+- `npm test` : 219 tests passent (+5 : titre transmis ou générique, noms courts, ligne
+  d'aide des effets, lien de la bibliothèque qui transmet le titre). `npm run build` passe.
+- Navigateur :
+  - 1440 × 900 : aucune barre de défilement de page, rack ouvert avec EQ, Filtre et
+    Reverb côte à côte, pistes qui défilent à l'intérieur ;
+  - 1280 × 720 : aucune barre de défilement, environ 4 pistes visibles avec le rack ouvert ;
+  - 375 × 812 (téléphone) : zones empilées, pas de défilement horizontal ;
+  - le titre « iphone coupi.mp3 » est conservé au rechargement de la page.
+
+### Place libre pour la suite
+
+La zone « Entrée live » (B4, B5) du schéma pourra prendre place à gauche du rack
+d'effets, sur la même ligne.

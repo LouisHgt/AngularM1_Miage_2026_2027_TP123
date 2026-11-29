@@ -252,4 +252,45 @@ describe('StudioPageComponent', () => {
       expect(pitch.getAttribute('aria-valuetext')).toBe('+1 demi-ton');
     });
   });
+
+  describe('mise en page sur une page', () => {
+    afterEach(() => history.replaceState(null, ''));
+
+    async function openStudio() {
+      audio.mockReturnValue(of(new Blob(['audio'], { type: 'audio/mpeg' })));
+      fixture = TestBed.createComponent(StudioPageComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    it('affiche le titre transmis par la bibliothèque et nomme la piste avec', async () => {
+      history.replaceState({ title: 'Blues en mi' }, '');
+      await openStudio();
+      const element = fixture.nativeElement as HTMLElement;
+      expect(element.querySelector('h1')?.textContent).toBe('Blues en mi');
+      expect(component.studio.tracks()[0].name).toBe('Blues en mi');
+    });
+
+    it('sans titre transmis, garde un titre générique', async () => {
+      await openStudio();
+      expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent).toBe('Studio audio');
+      expect(component.studio.tracks()[0].name).toBe('Piste track-1');
+    });
+
+    it('affiche des noms courts dans la console', async () => {
+      await openStudio();
+      component.studio.addTrack({ id: 'v', name: 'Blues en mi — Voix', kind: 'stem', buffer: BUFFER });
+      fixture.detectChanges();
+      const names = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.channel-title strong')].map(
+        (name) => name.textContent,
+      );
+      expect(names).toEqual(['Original', 'Voix']);
+    });
+
+    it('sans piste choisie, une ligne explique comment ouvrir les effets', async () => {
+      await openStudio();
+      expect((fixture.nativeElement as HTMLElement).querySelector('.fx-hint')?.textContent).toContain('FX');
+    });
+  });
 });
