@@ -1,5 +1,5 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, from, of, switchMap, take } from 'rxjs';
 import { AudioContextService } from '../../shared/services/audio-context.service';
 import { StemSeparationMode } from '../../shared/models/stem-separation.model';
@@ -34,6 +34,13 @@ export class StudioPageComponent {
   readonly error = signal('');
   readonly selectedSeparationMode = signal<StemSeparationMode>('fast');
   readonly separationError = signal('');
+  /**
+   * Titre du morceau, transmis par la bibliothèque dans l'état de navigation (l'API
+   * n'a pas de route pour lire une seule piste). Le navigateur garde cet état au
+   * rechargement ; sans lui, on affiche un titre générique.
+   */
+  private readonly navigatedTitle = navigationTitle(inject(Router));
+  readonly songTitle = this.navigatedTitle ?? 'Studio audio';
 
   constructor() {
     // Le store est un singleton : on repart d'un studio vide pour ne montrer que le morceau ouvert.
@@ -70,7 +77,7 @@ export class StudioPageComponent {
           } else {
             this.studio.addTrack({
               id: result.id,
-              name: `Piste ${result.id}`,
+              name: this.navigatedTitle ?? `Piste ${result.id}`,
               kind: 'original',
               buffer: result.buffer,
             });
@@ -84,6 +91,7 @@ export class StudioPageComponent {
         },
       });
     this.destroyRef.onDestroy(() => subscription.unsubscribe());
+    this.fitToWindow();
     this.destroyRef.onDestroy(() => this.stemSeparation.dispose());
     this.destroyRef.onDestroy(() => {
       this.engine.stop();
@@ -101,6 +109,54 @@ export class StudioPageComponent {
 
   seekTo(seconds: number): void {
     void this.engine.seek(seconds);
+  }
+
+  /** Nom court affiché dans la console : « Voix » plutôt que « Titre — Voix ». */
+  shortName(track: StudioTrack): string {
+    if (track.kind === 'original') {
+      return 'Original';
+    }
+    const separator = track.name.lastIndexOf(' — ');
+    return separator >= 0 ? track.name.slice(separator + 3) : track.name;
+  }
+
+  kindLabel(track: StudioTrack): string {
+    return { original: 'morceau complet', stem: 'stem', recording: 'prise' }[track.kind];
+  }
+
+  /** Vrai s'il y a au moins un message de séparation, de brouillon ou de lecture à afficher. */
+  hasSeparationMessage(): boolean {
+    const separation = this.stemSeparation;
+    return (
+      separation.status() === 'running' ||
+      separation.status() === 'done' ||
+      !!this.separationError() ||
+      !!separation.draft() ||
+      !!separation.draftNotice() ||
+      !!separation.draftError() ||
+      this.engine.preparing() ||
+      !!this.engine.error()
+    );
+  }
+
+  /**
+   * Sur un écran assez grand, le studio occupe exactement la hauteur restante de la
+   * fenêtre : seules la liste des pistes et le rack d'effets défilent à l'intérieur.
+   */
+  private fitToWindow(): void {
+    const host = inject(ElementRef<HTMLElement>).nativeElement;
+    const fit = () => {
+      const top = host.getBoundingClientRect().top + window.scrollY;
+      // Marge basse du conteneur (<main>) : sans elle, la page déborderait de quelques pixels.
+      const parent = host.parentElement ? getComputedStyle(host.parentElement) : null;
+      const bottom = parent ? parseFloat(parent.marginBottom) + parseFloat(parent.paddingBottom) : 0;
+      host.style.setProperty('--studio-height', `${Math.max(520, window.innerHeight - top - bottom - 8)}px`);
+    };
+    afterNextRender(() => {
+      fit();
+      window.addEventListener('resize', fit);
+      this.destroyRef.onDestroy(() => window.removeEventListener('resize', fit));
+    });
   }
 
   /** Place A ou B de la boucle sur la position de lecture. */
@@ -206,4 +262,11 @@ export class StudioPageComponent {
         );
       });
   }
+}
+
+function navigationTitle(router: Router): string | null {
+  const fromNavigation = router.currentNavigation()?.extras.state?.['title'];
+  const fromHistory = typeof history !== 'undefined' ? (history.state as { title?: unknown } | null)?.title : undefined;
+  const title = fromNavigation ?? fromHistory;
+  return typeof title === 'string' && title.trim() ? title.trim() : null;
 }

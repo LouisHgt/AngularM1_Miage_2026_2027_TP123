@@ -1,14 +1,16 @@
 <section class="panel" [attr.aria-label]="'Effets de ' + trackName()">
   <div class="panel-header">
     <h2>Effets <span class="track-name">— {{ trackName() }}</span></h2>
+    <p class="flow" aria-hidden="true">Le son traverse les effets de gauche à droite.</p>
     <button type="button" class="close" (click)="closed.emit()" aria-label="Fermer le panneau d’effets">✕</button>
   </div>
 
+  <div class="rack">
   <ol class="chain">
     @for (effect of chain(); track effect.id; let index = $index) {
       <li class="effect" [class.bypassed]="effect.bypass">
         <div class="effect-header">
-          <h3>{{ index + 1 }}. {{ definition(effect).label }}</h3>
+          <h3 [title]="definition(effect).description">{{ index + 1 }}. {{ definition(effect).label }}</h3>
           <div class="effect-actions">
             <button
               type="button"
@@ -79,13 +81,14 @@
 
   <div class="add">
     <label>
-      Ajouter
+      Ajouter un effet
       <select [value]="toAdd()" (change)="toAdd.set($any($event.target).value)">
         @for (option of addable; track option.type) {
           <option [value]="option.type">{{ option.label }}</option>
         }
       </select>
     </label>
-    <button type="button" (click)="add()">+ Ajouter l’effet</button>
+    <button type="button" (click)="add()">+ Ajouter</button>
+  </div>
   </div>
 </section>
