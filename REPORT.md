@@ -379,9 +379,10 @@ d'onde cliquable pour se déplacer dans le morceau.
   puis retombe), et la progression reste bloquée à 5 %. Il fonctionne dans un
   navigateur classique. Point à remonter à B1 : aucun délai maximal ne détecte un
   Worker mort.
-- Recharger directement une URL `/studio/…` donne une page blanche :
-  `src/index.html` n'a pas de `<base href="/">`. Le problème existe depuis le
-  package de départ et n'est pas lié à A1.
+- ~~Recharger directement une URL `/studio/…` donne une page blanche.~~ **Corrigé**
+  (branche `fix/base-href`) : `src/index.html` n'avait pas de `<base href="/">`, donc
+  le navigateur cherchait `styles.css` et les scripts sous `/studio/`. Vérifié en
+  rechargeant la page du studio : plus aucun fichier demandé sous `/studio/`.
 
 ## Mission A2 — Console de mixage
 
