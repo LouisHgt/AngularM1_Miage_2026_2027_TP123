@@ -130,7 +130,11 @@ export class TracksPageComponent {
       },
       error: (error: unknown) => {
         console.error('[TracksPage] Lecture impossible');
-        this.audioError.set(apiErrorMessage(error, 'Lecture impossible'));
+        this.audioError.set(
+          error instanceof HttpErrorResponse && error.status === 410
+            ? 'Cette piste est orpheline : son fichier audio n’existe plus. Supprimez-la puis réimportez le fichier.'
+            : apiErrorMessage(error, 'Lecture impossible'),
+        );
       },
     });
   }

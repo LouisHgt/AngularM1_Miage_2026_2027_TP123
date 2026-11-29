@@ -210,3 +210,109 @@ Commande : `npm test` dans `frontend-starter` (Vitest via `@angular/build:unit-t
 - pourquoi la suppression passe par `TrackService` et pourquoi seul le backend sécurise réellement la suppression ;
 - pourquoi une URL directe dans `<audio src>` ne reçoit pas le JWT, et pourquoi on révoque les ObjectURL ;
 - comment `HttpTestingController` permet de tester sans backend ni MongoDB.
+
+---
+
+# Rapport d'usage de l'IA - TP4 : séparation IA (B1) et brouillon de stems (B2)
+
+## Outil et modèle
+
+Nous avons utilisé Claude Code dans VS Code, avec le modèle Claude Sonnet 5.5.
+
+## Objectif
+
+Séparer un morceau en quatre stems (voix, batterie, basse, autres) entièrement dans le navigateur (missions du membre B) :
+
+- un mode **Rapide** (Spleeter, quatre modèles ONNX) et un mode **Qualité** (Demucs, un seul modèle) ;
+- un calcul dans un Web Worker, avec une barre de progression ;
+- les stems ajoutés au `StudioStore` et écoutables ;
+- les stems conservés en brouillon dans le navigateur, rechargés à la réouverture et supprimables.
+
+## Prompts principaux
+
+1. « Reprendre l'état actuel de l'application et corriger le blocage de la séparation audio Spleeter » : barre bloquée à 30 %, blocs de 512 trames, progression intermédiaire, diagnostic du message CSP `eval` sans ajouter `unsafe-eval`, tests et mise à jour de `REPORT.md`.
+2. « Lance l'implémentation complète [du mode Qualité] si tu es sûr du fonctionnement, sinon un extrait de 30 s. »
+3. « Faire en sorte que les stems soient sauvegardés en brouillon dans le navigateur, que le studio d'une piste ouvre ce brouillon, et pouvoir les supprimer. »
+4. « Tu peux optimiser le processus ? » (après une baisse de performance de la machine).
+
+## Démarche et plan de l'agent
+
+1. Lire le chemin Studio → `StemSeparationService` → Worker → `SpleeterStrategy` avant de modifier.
+2. Remplacer le tenseur unique par un traitement bloc par bloc, avec des messages de progression.
+3. Sortir l'orchestration du Worker dans un fichier testable.
+4. Chercher l'origine du message CSP dans le projet et dans le bundle.
+5. Pour Demucs, inspecter le vrai modèle (316 Mo) avant d'écrire le code : entrées, sorties, essai d'inférence en Python.
+6. Pour `std::bad_alloc`, reproduire l'erreur en Node avec le même runtime avant de corriger.
+7. Pour le brouillon, un stockage IndexedDB séparé du service, puis un compactage et une limite après l'erreur de quota.
+
+## Problèmes rencontrés et causes
+
+| Problème observé | Cause | Correction |
+|---|---|---|
+| Barre figée à 30 % | Aucun message pendant `separate()`, qui traitait tout le morceau dans un seul tenseur | Blocs de 512 trames, progression à chaque étape |
+| Impossible d'écouter les stems | La page ne faisait que lister les pistes | Écoute temporaire avec barre de position, en attendant le lecteur de la mission A1 |
+| Stems d'un ancien morceau affichés, et ancien morceau séparé à nouveau | `StudioStore` partagé et jamais vidé | `clear()` à l'ouverture et à la fermeture du studio |
+| `std::bad_alloc` en mode Qualité | L'optimisation de graphe d'ONNX Runtime fait dépasser la mémoire WASM | `graphOptimizationLevel: 'disabled'` pour Demucs seulement |
+| `QuotaExceededError` sur le brouillon | Stems en `Float32` trop volumineux pour le quota | PCM 16 bits, vérification de l'espace, 3 brouillons maximum |
+| Deux avertissements dans `ng serve` | Pas de configuration de développement : build minifié, commentaire `@vite-ignore` supprimé | Configuration `development` dans `angular.json` |
+
+## Fichiers modifiés ou créés
+
+Sauf mention, les chemins partent de `frontend-starter/src/app/shared`.
+
+| Fichier | Rôle |
+|---|---|
+| `workers/stem-separation-strategies.ts` | stratégies Spleeter (blocs) et Demucs (segments) |
+| `workers/stem-separation.worker.ts`, `workers/stem-separation-runner.ts` | Worker et orchestration testable |
+| `workers/spectrogram.ts` | STFT et iSTFT par plage de trames |
+| `workers/model-cache.ts` | cache IndexedDB des modèles |
+| `storage/studio-db.ts`, `storage/stem-draft-codec.ts` | base partagée, format 16 bits, limite, vérification de l'espace |
+| `services/stem-separation.service.ts`, `services/stem-draft.storage.ts` | séparation et brouillons |
+| `services/track-preview.service.ts` | écoute temporaire |
+| `services/studio.store.ts` | ajout de `clear()` |
+| `models/stem-separation.model.ts`, `models/stem-draft.model.ts` | types |
+| `components/studio-page/*` (dans `src/app`) | sélecteur, progression, écoute, brouillon |
+| `components/tracks-page/tracks-page.ts` (dans `src/app`) | pistes orphelines : message clair à la lecture, liste rafraîchie à la suppression |
+| `frontend-starter/angular.json`, `package.json`, `src/index.html`, `public/favicon.svg` | fichiers WASM d'ONNX Runtime, configurations de build, dépendance `onnxruntime-web`, icône |
+| `backend/src/app.js` | proxy des modèles (CORS de GitHub) et suppression des pistes sans fichier GridFS |
+| fichiers `*.spec.ts` | tests |
+
+## Vérifications réalisées par l'agent
+
+- Au dernier passage : frontend, 75 tests réussis dans 13 fichiers avec `npm test`, et build réussi ; backend, 11 tests réussis, dont ceux du proxy des modèles et des pistes orphelines.
+- Les sessions ONNX sont **simulées** dans les tests. La couche IndexedDB n'est pas testée.
+- Demucs : contrat lu sur le vrai modèle en Python ; chargement et une inférence d'un segment réussis en Node.
+
+## Vérifications réalisées par le binôme
+
+- Mode Rapide dans le navigateur : les quatre stems apparaissent dans le studio.
+- Essai sur un morceau long et écoute des stems du mode Rapide : jugés corrects.
+- Mode Qualité vérifié dans le navigateur après la correction.
+- Les erreurs `std::bad_alloc` et `QuotaExceededError` ont été relevées dans le navigateur et transmises à l'agent.
+- À faire : rechargement et suppression du brouillon, limite de 3 brouillons, message CSP en fenêtre privée sans extensions.
+
+## Erreurs ou propositions rejetées
+
+| Proposition | Décision et raison |
+|---|---|
+| Ajouter `unsafe-eval` ou désactiver la CSP | écartée : aucune preuve que ce soit nécessaire |
+| Limiter le mode Qualité à 30 s | ajoutée par prudence, puis retirée à notre demande |
+| Réduire le chevauchement de 25 % de Demucs | valeur conservée : c'est celle de l'implémentation de référence, et le gain de temps serait faible |
+| Choisir les stems à séparer | abandonnée pour l'instant : les modèles tournent quand même, donc peu de temps gagné |
+| Brouillons sur MongoDB (notre idée) | écartée pour l'essai : limite de 25 Mo, quota Atlas possible, changements dans `backend/` et `API_CONTRACT.md` |
+
+Point à valider en binôme : les consignes de `frontend-starter/CLAUDE.md` demandent de ne pas modifier `backend/`, alors que le proxy des modèles et le nettoyage des pistes orphelines le modifient.
+
+## Preuves
+
+Captures à ajouter : `captures/separation-progression.png`, `captures/stems-studio.png`, `captures/brouillon.png`.
+
+## Ce que chaque membre sait expliquer sans l'agent
+
+- Pourquoi l'inférence tourne dans un Web Worker.
+- La différence entre le cache des modèles et le brouillon des stems.
+- Pourquoi Spleeter peut être traité bloc par bloc : ses splits sont indépendants.
+- Pourquoi les quatre modèles Spleeter sont nécessaires pour calculer chaque masque.
+- Pourquoi Demucs a besoin d'un chevauchement et d'un fondu.
+- Ce qu'est `std::bad_alloc` et pourquoi on désactive l'optimisation.
+- Pourquoi le format 16 bits divise la taille par deux.
