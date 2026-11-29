@@ -279,7 +279,7 @@ Sauf mention, les chemins partent de `frontend-starter/src/app/shared`.
 
 ## Vérifications réalisées par l'agent
 
-- Au dernier passage, 75 tests dans 13 fichiers réussis, lancés en deux lots car la machine manquait de mémoire. Le build passe.
+- Au dernier passage : frontend, 75 tests réussis dans 13 fichiers avec `npm test`, et build réussi ; backend, 11 tests réussis, dont ceux du proxy des modèles et des pistes orphelines.
 - Les sessions ONNX sont **simulées** dans les tests. La couche IndexedDB n'est pas testée.
 - Demucs : contrat lu sur le vrai modèle en Python ; chargement et une inférence d'un segment réussis en Node.
 
