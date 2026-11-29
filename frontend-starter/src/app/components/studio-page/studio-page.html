@@ -90,6 +90,34 @@
       <span class="transport-time">
         {{ formatTime(engine.position()) }} / {{ formatTime(engine.duration()) }}
       </span>
+      <div class="pitch-controls" role="group" aria-label="Vitesse et tonalité">
+        <app-knob
+          label="Vitesse"
+          ariaLabel="Vitesse de lecture"
+          [value]="studio.mixer().playbackRate"
+          (valueChange)="studio.setPlaybackRate($event)"
+          [min]="0.5"
+          [max]="1.5"
+          [step]="0.05"
+          [defaultValue]="1"
+          [bipolar]="true"
+          [format]="formatRate"
+          [size]="38"
+        />
+        <app-knob
+          label="Tonalité"
+          ariaLabel="Transposition"
+          [value]="studio.mixer().semitones"
+          (valueChange)="studio.setSemitones($event)"
+          [min]="-12"
+          [max]="12"
+          [step]="1"
+          [defaultValue]="0"
+          [bipolar]="true"
+          [format]="formatSemitones"
+          [size]="38"
+        />
+      </div>
       <app-knob
         class="master-knob"
         label="Général"
@@ -101,6 +129,9 @@
         [format]="formatVolume"
       />
     </div>
+    @if (engine.preparing()) {
+      <p class="preparing" role="status">Préparation de la vitesse et de la tonalité…</p>
+    }
     @if (engine.error()) {
       <p class="error" role="alert">{{ engine.error() }}</p>
     }

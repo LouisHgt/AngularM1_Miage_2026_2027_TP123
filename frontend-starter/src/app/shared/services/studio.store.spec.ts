@@ -124,4 +124,16 @@ describe('StudioStore', () => {
     store.toggleLoop();
     expect(store.mixer()).toMatchObject({ loop: null, loopEnabled: false });
   });
+
+  it('borne et arrondit la vitesse (50 à 150 %) et la tonalité (demi-tons entiers)', () => {
+    const store = new StudioStore();
+    store.setPlaybackRate(0.833);
+    expect(store.mixer().playbackRate).toBe(0.83);
+    store.setPlaybackRate(3);
+    expect(store.mixer().playbackRate).toBe(1.5);
+    store.setSemitones(-2.6);
+    expect(store.mixer().semitones).toBe(-3);
+    store.setSemitones(40);
+    expect(store.mixer().semitones).toBe(12);
+  });
 });

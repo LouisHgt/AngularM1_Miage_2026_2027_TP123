@@ -16,6 +16,10 @@ export interface MixerState {
   /** Région A–B (mission A4). Elle reste dessinée même quand la boucle est désactivée. */
   loop: LoopRegion | null;
   loopEnabled: boolean;
+  /** Vitesse de lecture (mission A5) : 0.8 = 80 %, sans changer la hauteur. */
+  playbackRate: number;
+  /** Transposition en demi-tons, sans changer la vitesse. */
+  semitones: number;
 }
 
 export const DEFAULT_VOLUME = 1;

@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { setAudioParam } from '../audio/audio-param';
 import { EFFECT_DEFINITIONS } from '../audio/effect-definitions';
+import { STRETCH_FACTORY, StretchNode } from '../audio/stretch';
 import { AudioEffect, EffectState } from '../models/audio-effect.model';
 import { trackPan, trackVolume } from '../models/mixer-state.model';
 import { StudioTrack } from '../models/studio-track.model';
@@ -29,7 +30,20 @@ interface Channel {
   effects: AudioEffect[];
   gain: GainNode;
   panner: StereoPannerNode;
+  /** Lecteur Signalsmith de la piste (A5), créé au premier changement de vitesse ou de tonalité. */
+  stretch: { buffer: AudioBuffer; node: Promise<StretchNode> } | null;
 }
+
+/** Vitesse et tonalité demandées. */
+interface Pitch {
+  rate: number;
+  semitones: number;
+}
+
+const samePitch = (a: Pitch, b: Pitch): boolean => a.rate === b.rate && a.semitones === b.semitones;
+
+/** À 100 % et sans transposition, les sources natives suffisent : exactes et peu coûteuses. */
+const usesStretch = (pitch: Pitch): boolean => pitch.rate !== 1 || pitch.semitones !== 0;
 
 function sameSettings(a: Map<string, ChannelSettings>, b: Map<string, ChannelSettings>): boolean {
   return (
@@ -58,13 +72,27 @@ function sameSettings(a: Map<string, ChannelSettings>, b: Map<string, ChannelSet
  * Boucle A–B (mission A4) : propriétés natives `loop`, `loopStart` et `loopEnd`
  * des sources. Le navigateur revient à A au sample près, sans coupure, et toutes
  * les sources ayant les mêmes A et B restent synchronisées.
+ *
+ * Vitesse et tonalité (mission A5) : dès qu'elles quittent 100 % / 0, chaque
+ * piste est jouée par un nœud Signalsmith Stretch (AudioWorklet + WASM) au lieu
+ * d'une `AudioBufferSourceNode`. `playbackRate` changerait aussi la hauteur ;
+ * Signalsmith règle la vitesse et la hauteur séparément. Le canal de la piste
+ * (effets, volume, balance) ne change pas.
  */
 @Injectable({ providedIn: 'root' })
 export class PlaybackEngineService {
   private readonly audioContext = inject(AudioContextService);
   private readonly studio = inject(StudioStore);
+  private readonly stretchFactory = inject(STRETCH_FACTORY);
 
   private sources: AudioBufferSourceNode[] = [];
+  /** Lecteurs Signalsmith en cours, quand la vitesse ou la tonalité est modifiée. */
+  private stretchNodes: StretchNode[] = [];
+  /** Vitesse de la lecture en cours : la position avance de `rate` secondes par seconde. */
+  private activeRate = 1;
+  private handledPitch: Pitch = { rate: 1, semitones: 0 };
+  /** Retard des nœuds Signalsmith, mesuré une fois. */
+  private stretchLatency: number | null = null;
   /** Canal (effets, gain et balance) de chaque piste déjà jouée. */
   private channels = new Map<string, Channel>();
   /** Vrai si le studio contenait déjà des stems au dernier changement de pistes. */
@@ -90,6 +118,15 @@ export class PlaybackEngineService {
     this.studio.tracks().reduce((longest, track) => Math.max(longest, track.buffer.duration || 0), 0),
   );
   readonly error = signal('');
+  /** Vrai pendant le chargement de Signalsmith et la copie des pistes (première fois seulement). */
+  readonly preparing = signal(false);
+  readonly pitch = computed(
+    (): Pitch => {
+      const { playbackRate, semitones } = this.studio.mixer();
+      return { rate: playbackRate, semitones };
+    },
+    { equal: samePitch },
+  );
   /** Pistes à entendre ; ne change pas à chaque rafraîchissement de la position. */
   readonly audibleIds = computed(
     () => {
@@ -148,6 +185,11 @@ export class PlaybackEngineService {
           setAudioParam(this.master.gain, volume, this.master.context);
         }
       });
+    });
+    // Vitesse et tonalité changées pendant la lecture (A5).
+    effect(() => {
+      const pitch = this.pitch();
+      untracked(() => this.onPitchChanged(pitch));
     });
     // Boucle posée, déplacée, activée ou désactivée pendant la lecture (A4).
     effect(() => {
@@ -222,20 +264,49 @@ export class PlaybackEngineService {
       const tracks = this.studio.tracks();
       const settings = this.channelSettings();
       this.handledLoop = this.loop();
+      const pitch = this.pitch();
+      this.handledPitch = pitch;
       const loop = this.loopFor(offset);
-      // Même instant de départ et même offset pour toutes les pistes : elles restent synchronisées.
-      const when = context.currentTime + START_DELAY;
-      this.sources = tracks
-        .filter((track) => offset < track.buffer.duration)
-        .map((track) => {
-          const channel = this.channelFor(context, master, track.id, settings.get(track.id));
+      const playable = tracks.filter((track) => offset < track.buffer.duration);
+      const channels = playable.map((track) => this.channelFor(context, master, track.id, settings.get(track.id)));
+      let when: number;
+      if (usesStretch(pitch)) {
+        const nodes = await this.prepareStretch(context, playable, channels);
+        if (run !== this.run) {
+          return;
+        }
+        // Même instant, même position, même vitesse pour tous les lecteurs : ils restent synchronisés.
+        when = context.currentTime + Math.max(START_DELAY, await this.latencyOf(nodes));
+        if (run !== this.run) {
+          return;
+        }
+        for (const node of nodes) {
+          void node.schedule({
+            active: true,
+            output: when,
+            outputTime: when,
+            input: offset,
+            rate: pitch.rate,
+            semitones: pitch.semitones,
+            loopStart: loop?.start ?? 0,
+            loopEnd: loop?.end ?? 0,
+          });
+        }
+        this.stretchNodes = nodes;
+        this.activeRate = pitch.rate;
+      } else {
+        // Même instant de départ et même offset pour toutes les pistes : elles restent synchronisées.
+        when = context.currentTime + START_DELAY;
+        this.sources = playable.map((track, index) => {
           const source = context.createBufferSource();
           source.buffer = track.buffer;
           applyLoop(source, loop);
-          source.connect(channel.input);
+          source.connect(channels[index].input);
           source.start(when, offset);
           return source;
         });
+        this.activeRate = 1;
+      }
       this.playingTracks = tracks;
       this.activeLoop = loop;
       this.startedAt = when;
@@ -247,6 +318,77 @@ export class PlaybackEngineService {
       this.studio.updateMixer({ isPlaying: false });
       this.error.set(error instanceof Error ? error.message : 'La lecture a échoué.');
     }
+  }
+
+  /** Lecteur Signalsmith de chaque piste, avec ses échantillons (créés une seule fois par piste). */
+  private async prepareStretch(context: AudioContext, tracks: StudioTrack[], channels: Channel[]): Promise<StretchNode[]> {
+    this.preparing.set(true);
+    try {
+      return await Promise.all(tracks.map((track, index) => this.stretchFor(context, channels[index], track)));
+    } finally {
+      this.preparing.set(false);
+    }
+  }
+
+  private stretchFor(context: AudioContext, channel: Channel, track: StudioTrack): Promise<StretchNode> {
+    if (channel.stretch?.buffer === track.buffer) {
+      return channel.stretch.node;
+    }
+    const previous = channel.stretch?.node;
+    const node = (async () => {
+      const stretch = previous ? await previous : await this.stretchFactory(context);
+      if (previous) {
+        await stretch.dropBuffers(); // La piste a été remplacée (même identifiant, nouveau son).
+      } else {
+        stretch.connect(channel.input);
+      }
+      const samples = Array.from({ length: track.buffer.numberOfChannels }, (_, index) =>
+        track.buffer.getChannelData(index),
+      );
+      await stretch.addBuffers(samples);
+      return stretch;
+    })();
+    const entry = { buffer: track.buffer, node };
+    channel.stretch = entry;
+    // Un échec (AudioWorklet indisponible…) ne doit pas bloquer les essais suivants.
+    node.catch(() => {
+      if (channel.stretch === entry) {
+        channel.stretch = null;
+      }
+    });
+    return node;
+  }
+
+  private async latencyOf(nodes: StretchNode[]): Promise<number> {
+    if (this.stretchLatency === null) {
+      const latencies = await Promise.all(nodes.map((node) => node.latency()));
+      this.stretchLatency = Math.max(0, ...latencies);
+    }
+    return this.stretchLatency;
+  }
+
+  private onPitchChanged(pitch: Pitch): void {
+    if (samePitch(pitch, this.handledPitch)) {
+      return;
+    }
+    this.handledPitch = pitch;
+    if (!this.isPlaying()) {
+      return;
+    }
+    const position = this.elapsed();
+    const now = this.audioContext.getOrCreate().currentTime;
+    if (usesStretch(pitch) && this.stretchNodes.length > 0 && now > this.startedAt) {
+      // Déjà joué par Signalsmith : on change vitesse et tonalité en direct, sans couper.
+      for (const node of this.stretchNodes) {
+        void node.schedule({ output: now, rate: pitch.rate, semitones: pitch.semitones });
+      }
+      this.startOffset = position;
+      this.startedAt = now;
+      this.activeRate = pitch.rate;
+      return;
+    }
+    // Passage entre lecture native et Signalsmith : on relance à la même position.
+    void this.startAt(position);
   }
 
   private tick(): void {
@@ -261,7 +403,8 @@ export class PlaybackEngineService {
   /** Position calculée depuis l'horloge audio, plus précise qu'un compteur de minuteur. */
   private elapsed(): number {
     const context = this.audioContext.getOrCreate();
-    return loopedPosition(this.startOffset + Math.max(0, context.currentTime - this.startedAt), this.activeLoop);
+    const played = Math.max(0, context.currentTime - this.startedAt) * this.activeRate;
+    return loopedPosition(this.startOffset + played, this.activeLoop);
   }
 
   /**
@@ -288,12 +431,21 @@ export class PlaybackEngineService {
       void this.startAt(loop.start);
       return;
     }
+    const now = this.audioContext.getOrCreate().currentTime;
+    if (this.stretchNodes.length > 0) {
+      if (now <= this.startedAt) {
+        void this.startAt(position); // Lecteurs pas encore partis : on reprogramme le départ.
+        return;
+      }
+      for (const node of this.stretchNodes) {
+        void node.schedule({ output: now, loopStart: loop?.start ?? 0, loopEnd: loop?.end ?? 0 });
+      }
+    }
     // Les sources lisent `loop`, `loopStart` et `loopEnd` en direct : pas besoin de les recréer.
     for (const source of this.sources) {
       applyLoop(source, loop);
     }
     // Nouveau point de départ du calcul de position, sauf si les sources n'ont pas encore démarré.
-    const now = this.audioContext.getOrCreate().currentTime;
     if (now > this.startedAt) {
       this.startOffset = position;
       this.startedAt = now;
@@ -354,7 +506,7 @@ export class PlaybackEngineService {
     panner.pan.value = settings?.pan ?? 0;
     gain.connect(panner);
     panner.connect(master);
-    const channel: Channel = { input, effects: [], gain, panner };
+    const channel: Channel = { input, effects: [], gain, panner, stretch: null };
     this.syncEffects(channel, this.studio.trackEffects(trackId));
     this.channels.set(trackId, channel);
     return channel;
@@ -407,6 +559,12 @@ export class PlaybackEngineService {
     }
     channel.gain.disconnect();
     channel.panner.disconnect();
+    channel.stretch?.node
+      .then((node) => {
+        node.disconnect();
+        return node.dropBuffers();
+      })
+      .catch(() => undefined);
     this.channels.delete(trackId);
   }
 
@@ -427,6 +585,7 @@ export class PlaybackEngineService {
       for (const trackId of [...this.channels.keys()]) {
         this.disposeChannel(trackId);
       }
+      this.stretchLatency = null;
       this.master = context.createGain();
       this.master.connect(context.destination);
     }
@@ -451,6 +610,10 @@ export class PlaybackEngineService {
       source.disconnect();
     }
     this.sources = [];
+    for (const node of this.stretchNodes) {
+      void node.stop();
+    }
+    this.stretchNodes = [];
     this.playingTracks = [];
     this.activeLoop = null;
   }
