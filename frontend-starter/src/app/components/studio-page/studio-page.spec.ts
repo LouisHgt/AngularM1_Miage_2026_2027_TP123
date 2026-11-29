@@ -196,4 +196,41 @@ describe('StudioPageComponent', () => {
       expect(element.querySelector('app-effects-panel')).toBeNull();
     });
   });
+
+  describe('boucle A–B (A4)', () => {
+    async function openStudio() {
+      audio.mockReturnValue(of(new Blob(['audio'], { type: 'audio/mpeg' })));
+      fixture = TestBed.createComponent(StudioPageComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+    const element = () => fixture.nativeElement as HTMLElement;
+    const button = (label: string) => element().querySelector(`[aria-label^="${label}"]`) as HTMLButtonElement;
+
+    it('A et B placent les bords sur la position de lecture et activent la boucle', async () => {
+      await openStudio();
+      component.studio.updateMixer({ position: 5 });
+      button('Placer le début').click();
+      component.studio.updateMixer({ position: 12.34 });
+      button('Placer la fin').click();
+      fixture.detectChanges();
+      expect(component.studio.mixer()).toMatchObject({ loop: { start: 5, end: 12.34 }, loopEnabled: true });
+      expect(element().querySelector('.loop-range')?.textContent).toBe('0:05.0 → 0:12.3');
+      expect(element().querySelector('.loop-toggle')?.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('le bouton Boucle est désactivé tant qu’aucune région n’existe', async () => {
+      await openStudio();
+      expect((element().querySelector('.loop-toggle') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('✕ efface la boucle', async () => {
+      await openStudio();
+      component.studio.setLoop(2, 8, 30);
+      fixture.detectChanges();
+      button('Effacer la boucle').click();
+      expect(component.studio.mixer().loop).toBeNull();
+    });
+  });
 });

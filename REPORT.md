@@ -523,3 +523,73 @@ ajouter, retirer, réordonner et régler pendant la lecture.
 - Le filtre est seulement passe-bas (pas de passe-haut ni de passe-bande).
 - Pas d'indicateur de réduction de gain sur le compresseur.
 - Les réglages d'effets ne sont pas sauvegardés en quittant le studio.
+
+## Mission A4 — Boucle A/B
+
+### Objectif
+
+Travailler un passage : le délimiter sur la forme d'onde et le faire tourner en
+boucle, sans coupure ni décalage entre les pistes.
+
+### Fonctionnalités réalisées
+
+- **Glisser** sur une forme d'onde dessine la région A–B et active la boucle. La région
+  apparaît sur toutes les pistes, avec les repères A et B. Un simple clic déplace
+  toujours la lecture.
+- Barre de transport :
+  - **🔁 Boucle** active ou coupe la boucle (la région reste dessinée, plus pâle) ;
+  - **A** et **B** placent un bord sur la position de lecture, ce qui permet de tout faire au clavier ;
+  - les bords sont affichés au dixième de seconde (« 0:28.9 → 0:39.6 ») ;
+  - **✕** efface la boucle.
+- Lecture qui part avant A : elle joue jusqu'à B puis boucle. Lecture qui part après B :
+  elle va jusqu'à la fin, comme dans un séquenceur.
+- Boucle posée pendant la lecture : elle s'applique tout de suite. Si la tête de
+  lecture est déjà après B, la lecture revient à A.
+
+### Choix techniques
+
+- **Boucle native** : `source.loop`, `loopStart` et `loopEnd` de chaque
+  `AudioBufferSourceNode`. Le navigateur revient à A au sample près : il n'y a ni
+  coupure ni dérive. Comme toutes les sources ont les mêmes A et B et le même instant
+  de départ, elles restent synchronisées.
+- Activer, déplacer ou couper la boucle pendant la lecture modifie ces propriétés
+  sur les sources en cours, **sans les recréer**. Le point de départ du calcul de
+  position est simplement recalé.
+- Position : `loopedPosition(départ + temps écoulé, boucle)`, une fonction pure. Passé
+  B, on repart de A (modulo la longueur de la boucle). La fin du morceau n'arrête plus
+  la lecture quand une boucle est active.
+- État : `MixerState.loop` (région) et `loopEnabled`. Actions du store : `setLoop`,
+  `setLoopPoint`, `toggleLoop`, `clearLoop`. Les règles sont dans
+  `shared/utils/loop-region.ts` : A remis avant B, bornes du morceau, longueur
+  minimale de 0,1 s.
+- Forme d'onde : un glissement de plus de 4 px dessine une région, sinon c'est un
+  clic. Le clic qui suit un glissement est ignoré pour ne pas déplacer la lecture.
+
+### Tests et vérifications
+
+- Nouveaux tests :
+  - `loop-region.spec.ts` (10) ;
+  - `playback-engine.service.spec.ts` (+7) : propriétés natives des sources, retour à
+    A, départ avant A ou après B, activation et désactivation en direct sans relancer,
+    boucle posée avant la tête de lecture ;
+  - `studio.store.spec.ts` (+2), `waveform.spec.ts` (+3, glissement contre clic,
+    dessin de la région), `studio-page.spec.ts` (+3, boutons A, B, Boucle, ✕).
+- `npm test` : 200 tests passent dans 24 fichiers. `npm run build` passe.
+- Deux défauts trouvés par les tests et corrigés :
+  - un effet Angular traité après le lancement de la lecture faisait croire à une
+    boucle « posée avant la tête de lecture » ;
+  - couper la boucle dans les 50 ms avant le départ commun décalait la position de 50 ms.
+- Navigateur, sur les 5 pistes de « iphone coupi.mp3 » :
+  - boucle dessinée à la souris (0:28.9 → 0:39.6), visible sur toutes les pistes ;
+  - lecture lancée 2,5 s avant B : position relevée toutes les 0,5 s,
+    `… 39.13 → 39.63 → 29.38 → 29.88 …`. Les 5 sources ont `loop = true` avec les mêmes bords ;
+  - boucle coupée pendant la lecture : mêmes sources, `loop = false`, et la lecture
+    dépasse B (39.45 → 41.45).
+
+### Limites
+
+- Une piste plus courte que la fin de la boucle (une prise courte, par exemple)
+  bouclerait à sa propre fin, car le navigateur borne `loopEnd` à la durée du buffer.
+  Les stems ont tous la même durée que l'original, donc le cas ne se présente pas encore.
+- On ne peut pas encore attraper un bord A ou B à la souris pour l'ajuster ; on
+  redessine la région ou on utilise les boutons A et B.

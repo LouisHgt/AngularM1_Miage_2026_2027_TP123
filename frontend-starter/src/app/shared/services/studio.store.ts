@@ -2,6 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import * as chain from '../audio/effect-chain';
 import { EffectState, EffectType } from '../models/audio-effect.model';
 import { MAX_VOLUME, MixerState } from '../models/mixer-state.model';
+import { LoopRegion, normalizeLoop, setLoopPoint } from '../utils/loop-region';
 import { StudioTrack } from '../models/studio-track.model';
 
 const INITIAL_MIXER_STATE: MixerState = {
@@ -14,6 +15,8 @@ const INITIAL_MIXER_STATE: MixerState = {
   soloTrackIds: [],
   trackVolumes: {},
   trackPans: {},
+  loop: null,
+  loopEnabled: false,
 };
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
@@ -82,6 +85,30 @@ export class StudioStore {
 
   setMasterVolume(volume: number): void {
     this.mixer.update((state) => ({ ...state, masterVolume: clamp(volume, 0, MAX_VOLUME) }));
+  }
+
+  /** Définit la boucle entre deux points (glissement sur la forme d'onde) et l'active. */
+  setLoop(a: number, b: number, duration: number): void {
+    this.applyLoop(normalizeLoop(a, b, duration));
+  }
+
+  /** Place A ou B sur `seconds` (boutons du transport) et active la boucle. */
+  setLoopPoint(point: 'start' | 'end', seconds: number, duration: number): void {
+    this.applyLoop(setLoopPoint(this.mixer().loop, point, seconds, duration));
+  }
+
+  toggleLoop(): void {
+    this.mixer.update((state) => ({ ...state, loopEnabled: !!state.loop && !state.loopEnabled }));
+  }
+
+  clearLoop(): void {
+    this.updateMixer({ loop: null, loopEnabled: false });
+  }
+
+  private applyLoop(loop: LoopRegion | null): void {
+    if (loop) {
+      this.updateMixer({ loop, loopEnabled: true });
+    }
   }
 
   selectTrack(trackId: string | null): void {

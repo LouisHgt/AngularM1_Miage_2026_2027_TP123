@@ -60,4 +60,45 @@ describe('WaveformComponent', () => {
   it('une piste plus courte que le morceau n’occupe qu’une partie de la largeur', () => {
     expect(fixture.componentInstance.widthRatio()).toBe(0.5);
   });
+
+  describe('boucle A–B', () => {
+    const pointer = (type: string, clientX: number) =>
+      slider().dispatchEvent(new PointerEvent(type, { button: 0, clientX, bubbles: true }));
+
+    beforeEach(() => {
+      vi.spyOn(slider(), 'getBoundingClientRect').mockReturnValue({ left: 0, width: 400 } as DOMRect);
+    });
+
+    it('un glissement émet la région au lieu d’un déplacement', () => {
+      const regions: { a: number; b: number }[] = [];
+      fixture.componentInstance.loopSelect.subscribe((region) => regions.push(region));
+      pointer('pointerdown', 100);
+      pointer('pointermove', 150);
+      pointer('pointermove', 200);
+      pointer('pointerup', 200);
+      slider().dispatchEvent(new MouseEvent('click', { clientX: 200 }));
+      expect(regions).toEqual([{ a: 30, b: 60 }]);
+      expect(seeks).toEqual([]);
+    });
+
+    it('un appui sans glissement reste un clic de déplacement', () => {
+      pointer('pointerdown', 100);
+      pointer('pointermove', 102);
+      pointer('pointerup', 102);
+      slider().dispatchEvent(new MouseEvent('click', { clientX: 102 }));
+      expect(seeks).toEqual([30.6]);
+    });
+
+    it('dessine la région enregistrée, plus marquée quand elle est active', async () => {
+      fixture.componentRef.setInput('loop', { start: 30, end: 60 });
+      await fixture.whenStable();
+      const region = fixture.nativeElement.querySelector('.loop') as HTMLElement;
+      expect(region.style.left).toBe('25%');
+      expect(region.style.width).toBe('25%');
+      expect(region.classList).not.toContain('active');
+      fixture.componentRef.setInput('loopEnabled', true);
+      await fixture.whenStable();
+      expect(region.classList).toContain('active');
+    });
+  });
 });

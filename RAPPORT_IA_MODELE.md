@@ -531,3 +531,69 @@ compresseur, reverb, ajout, retrait et ordre des effets.
 - Comment une reverb à convolution fonctionne, et ce qu'est une réponse impulsionnelle.
 - Pourquoi le mélange direct/réverbéré utilise un cosinus et un sinus.
 - Pourquoi les canaux sont gardés d'une lecture à l'autre, alors que les sources sont recréées.
+
+
+# Rapport d'usage de l'IA - TP5 : boucle A/B (A4)
+
+## Outil et modèle
+
+Claude Code (application de bureau), modèle Claude Opus 5.5.
+
+## Objectif
+
+Mission A4 : boucle A/B dessinée sur la forme d'onde, lecture en boucle sans coupure.
+
+## Prompt principal
+
+« Lance A4 ».
+
+## Plan proposé par l'agent
+
+1. Ranger la région et son activation dans le `MixerState`, avec des règles en fonctions pures.
+2. Utiliser la boucle native des sources (`loop`, `loopStart`, `loopEnd`) plutôt
+   qu'un minuteur qui relancerait la lecture.
+3. Dessiner la région en glissant sur la forme d'onde, et ajouter les boutons A, B,
+   Boucle et ✕ dans le transport.
+4. Écrire les tests, puis relever la position réelle dans le navigateur.
+
+## Vérifications réalisées par l'agent
+
+- `npm test` : 200 tests passent. `npm run build` passe.
+- Navigateur : passage de B à A relevé dans la position de lecture, sources inspectées.
+- Les tests ont révélé deux défauts, corrigés : un effet traité trop tard qui
+  ramenait la lecture à A, et un décalage de 50 ms en coupant la boucle juste avant
+  le départ.
+- Une vérification était incomplète : les premiers relevés après la désactivation
+  s'arrêtaient avant B. Un second relevé a confirmé que la lecture dépasse B.
+
+## Vérifications réalisées par le binôme
+
+- À faire : écouter le passage de B à A (aucun clic ni silence attendu).
+
+## Erreurs ou propositions rejetées
+
+| Proposition | Décision et raison |
+|---|---|
+| Revenir à A avec un minuteur (`seek` quand la position dépasse B) | écartée : on entendrait un trou et le retour dépendrait de la précision du minuteur ; la boucle native est exacte |
+| Recréer les sources à chaque changement de boucle | écartée : les propriétés de boucle se modifient en direct |
+| Toujours revenir à A quand on clique après B | écartée : on ne pourrait plus écouter la suite sans effacer la boucle |
+| Formater toutes les durées au dixième | écartée : seulement les bords de la boucle, le reste resterait trop chargé |
+
+## Fichiers modifiés ou créés
+
+| Fichier (depuis `frontend-starter/src/app`) | Rôle |
+|---|---|
+| `shared/utils/loop-region.ts` | région, normalisation, position en boucle |
+| `shared/models/mixer-state.model.ts` | `loop` et `loopEnabled` |
+| `shared/services/studio.store.ts` | actions de boucle |
+| `shared/services/playback-engine.service.ts` | boucle native, changements en direct, position |
+| `components/waveform/*` | glissement et dessin de la région |
+| `components/studio-page/*` | boutons Boucle, A, B, ✕ |
+| fichiers `*.spec.ts` | tests |
+
+## Ce que chaque membre sait expliquer sans l'agent
+
+- Pourquoi `loop`, `loopStart` et `loopEnd` donnent une boucle sans coupure et restent synchronisés entre les pistes.
+- Comment calculer la position en boucle (modulo) à partir de l'horloge audio.
+- Pourquoi on peut modifier la boucle d'une source en cours, mais pas la redémarrer.
+- Comment le composant distingue un clic d'un glissement.
