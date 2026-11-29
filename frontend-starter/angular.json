@@ -15,19 +15,36 @@
                             {
                                 "glob": "**/*",
                                 "input": "public"
+                            },
+                            {
+                                "glob": "ort-wasm-*.{mjs,wasm}",
+                                "input": "node_modules/onnxruntime-web/dist",
+                                "output": "ort"
                             }
                         ],
                         "styles": [
                             "@angular/material/prebuilt-themes/azure-blue.css",
                             "src/styles.css"
                         ]
-                    }
+                    },
+                    "configurations": {
+                        "production": {
+                            "optimization": true,
+                            "sourceMap": false
+                        },
+                        "development": {
+                            "optimization": false,
+                            "extractLicenses": false,
+                            "sourceMap": true
+                        }
+                    },
+                    "defaultConfiguration": "production"
                 },
                 "serve": {
                     "builder": "@angular/build:dev-server",
                     "configurations": {
                         "development": {
-                            "buildTarget": "gpc:build"
+                            "buildTarget": "gpc:build:development"
                         }
                     },
                     "defaultConfiguration": "development"
