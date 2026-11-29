@@ -105,4 +105,23 @@ describe('StudioStore', () => {
     store.clear();
     expect(store.effects()).toEqual({});
   });
+
+  it('poser une boucle l’active ; on peut la couper, la réactiver et l’effacer', () => {
+    const store = new StudioStore();
+    store.setLoop(30, 10, 100);
+    expect(store.mixer()).toMatchObject({ loop: { start: 10, end: 30 }, loopEnabled: true });
+    store.toggleLoop();
+    expect(store.mixer().loopEnabled).toBe(false);
+    store.setLoopPoint('end', 40, 100);
+    expect(store.mixer()).toMatchObject({ loop: { start: 10, end: 40 }, loopEnabled: true });
+    store.clearLoop();
+    expect(store.mixer()).toMatchObject({ loop: null, loopEnabled: false });
+  });
+
+  it('une boucle trop courte ou inexistante ne s’active pas', () => {
+    const store = new StudioStore();
+    store.setLoop(10, 10.01, 100);
+    store.toggleLoop();
+    expect(store.mixer()).toMatchObject({ loop: null, loopEnabled: false });
+  });
 });

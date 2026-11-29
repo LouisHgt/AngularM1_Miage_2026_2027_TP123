@@ -10,17 +10,21 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { LoopRegion } from '../../shared/utils/loop-region';
 import { computePeaks } from '../../shared/utils/waveform-peaks';
 
 /** Nombre de tranches dessinées, quelle que soit la largeur de l'écran. */
 export const WAVEFORM_BUCKETS = 1000;
 /** Pas des flèches du clavier, en secondes. */
 export const KEYBOARD_STEP = 5;
+/** En dessous de ce déplacement (pixels), un appui-relâché est un clic, pas un glissement. */
+export const DRAG_THRESHOLD_PX = 4;
 
 /**
  * Forme d'onde d'une piste avec tête de lecture. Un clic (ou les flèches du
- * clavier) demande un déplacement : le composant émet la position voulue,
- * c'est le moteur de lecture qui l'applique.
+ * clavier) demande un déplacement ; un glissement dessine une boucle A–B. Le
+ * composant émet seulement ce qui est demandé : c'est le store et le moteur qui
+ * l'appliquent.
  */
 @Component({
   selector: 'app-waveform',
@@ -34,7 +38,12 @@ export class WaveformComponent {
   readonly position = input(0);
   /** Durée du morceau le plus long : toutes les pistes partagent la même échelle de temps. */
   readonly duration = input(0);
+  /** Région A–B à dessiner, et si elle est active. */
+  readonly loop = input<LoopRegion | null>(null);
+  readonly loopEnabled = input(false);
   readonly seek = output<number>();
+  /** Glissement terminé : les deux bords, dans l'ordre du geste. */
+  readonly loopSelect = output<{ a: number; b: number }>();
 
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly width = signal(0);
@@ -49,6 +58,27 @@ export class WaveformComponent {
     const duration = this.duration();
     return duration > 0 ? Math.min(100, (this.position() / duration) * 100) : 0;
   });
+  /** Région en cours de glissement, affichée avant d'être validée. */
+  readonly dragRegion = signal<{ a: number; b: number } | null>(null);
+  /** Région affichée : celle qu'on dessine, sinon la boucle enregistrée. */
+  readonly shownLoop = computed(() => {
+    const drag = this.dragRegion();
+    if (drag) {
+      return { start: Math.min(drag.a, drag.b), end: Math.max(drag.a, drag.b) };
+    }
+    return this.loop();
+  });
+  readonly loopStyle = computed(() => {
+    const loop = this.shownLoop();
+    const duration = this.duration();
+    if (!loop || duration <= 0) {
+      return null;
+    }
+    return { left: (loop.start / duration) * 100, width: ((loop.end - loop.start) / duration) * 100 };
+  });
+  private dragStartX: number | null = null;
+  private suppressClick = false;
+
   readonly valueText = computed(
     () => `${formatSeconds(this.position())} sur ${formatSeconds(this.duration())}`,
   );
@@ -66,12 +96,57 @@ export class WaveformComponent {
   }
 
   onClick(event: MouseEvent): void {
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    if (rect.width <= 0) {
+    if (this.suppressClick) {
+      this.suppressClick = false; // Ce « clic » terminait un glissement.
       return;
     }
-    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-    this.seek.emit(ratio * this.duration());
+    const seconds = this.secondsAt(event);
+    if (seconds !== null) {
+      this.seek.emit(seconds);
+    }
+  }
+
+  onPointerDown(event: PointerEvent): void {
+    if (event.button !== 0) {
+      return;
+    }
+    this.dragStartX = event.clientX;
+    this.suppressClick = false;
+  }
+
+  onPointerMove(event: PointerEvent): void {
+    if (this.dragStartX === null) {
+      return;
+    }
+    if (!this.dragRegion() && Math.abs(event.clientX - this.dragStartX) < DRAG_THRESHOLD_PX) {
+      return;
+    }
+    const element = event.currentTarget as HTMLElement;
+    element.setPointerCapture?.(event.pointerId);
+    const a = this.secondsAt(event, this.dragStartX);
+    const b = this.secondsAt(event);
+    if (a !== null && b !== null) {
+      this.dragRegion.set({ a, b });
+    }
+  }
+
+  onPointerUp(): void {
+    const region = this.dragRegion();
+    this.dragStartX = null;
+    this.dragRegion.set(null);
+    if (region) {
+      this.suppressClick = true;
+      this.loopSelect.emit(region);
+    }
+  }
+
+  /** Temps (secondes) sous la position horizontale `clientX` du pointeur. */
+  private secondsAt(event: MouseEvent, clientX = event.clientX): number | null {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    if (rect.width <= 0) {
+      return null;
+    }
+    return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) * this.duration();
   }
 
   onKeydown(event: KeyboardEvent): void {

@@ -10,6 +10,8 @@
   background: #eef4f2;
   cursor: pointer;
   overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
 }
 
 .waveform:focus-visible {
@@ -32,4 +34,38 @@ canvas {
   margin-left: -1px;
   background: #b3261e;
   pointer-events: none;
+}
+
+.loop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 2px solid #7a6f3a;
+  border-right: 2px solid #7a6f3a;
+  background: rgba(242, 193, 78, 0.12);
+  pointer-events: none;
+}
+
+.loop.active {
+  border-color: #b8860b;
+  background: rgba(242, 193, 78, 0.32);
+}
+
+.marker {
+  position: absolute;
+  top: 0;
+  padding: 0 0.2rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #3d2c00;
+  background: #f2c14e;
+}
+
+.marker.start {
+  left: 0;
+}
+
+.marker.end {
+  right: 0;
 }

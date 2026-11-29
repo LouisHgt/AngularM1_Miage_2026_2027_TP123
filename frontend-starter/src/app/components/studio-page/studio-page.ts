@@ -103,6 +103,11 @@ export class StudioPageComponent {
     void this.engine.seek(seconds);
   }
 
+  /** Place A ou B de la boucle sur la position de lecture. */
+  setLoopPoint(point: 'start' | 'end'): void {
+    this.studio.setLoopPoint(point, this.engine.position(), this.engine.duration());
+  }
+
   /** Piste dont la chaîne d'effets est ouverte. */
   readonly selectedTrack = computed(() => {
     const id = this.studio.mixer().selectedTrackId;
@@ -175,6 +180,12 @@ export class StudioPageComponent {
   formatTime(seconds: number): string {
     const total = Math.floor(seconds);
     return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  }
+
+  /** Bords de la boucle au dixième de seconde : une boucle se règle finement. */
+  formatLoopTime(seconds: number): string {
+    const tenths = Math.floor(seconds * 10) % 10;
+    return `${this.formatTime(seconds)}.${tenths}`;
   }
 
   separateOriginal(): void {

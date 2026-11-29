@@ -7,6 +7,9 @@ import { StudioStore } from './studio.store';
 function fakeSource() {
   return {
     buffer: null as AudioBuffer | null,
+    loop: false,
+    loopStart: 0,
+    loopEnd: 0,
     onended: null as (() => void) | null,
     connect: vi.fn(),
     disconnect: vi.fn(),
@@ -387,6 +390,87 @@ describe('PlaybackEngineService', () => {
       store.removeTrack('voix');
       TestBed.tick();
       expect(filter.disconnect).toHaveBeenCalled();
+    });
+  });
+
+  describe('boucle A–B (A4)', () => {
+    /** Avance l'horloge audio de `seconds` après le départ commun. */
+    const playFor = (seconds: number) => {
+      context.currentTime = 10 + START_DELAY + seconds;
+      vi.advanceTimersByTime(50);
+    };
+
+    it('confie la boucle aux sources (loop, loopStart, loopEnd) : pas de coupure', async () => {
+      store.setLoop(20, 30, 100);
+      await engine.seek(20);
+      await engine.play();
+      for (const source of context.sources) {
+        expect(source).toMatchObject({ loop: true, loopStart: 20, loopEnd: 30 });
+        expect(source.start).toHaveBeenCalledWith(10 + START_DELAY, 20);
+      }
+    });
+
+    it('la position revient à A après B, et la lecture ne s’arrête jamais', async () => {
+      store.setLoop(20, 30, 100);
+      await engine.seek(20);
+      await engine.play();
+      playFor(12);
+      expect(engine.position()).toBeCloseTo(22);
+      playFor(200);
+      expect(engine.isPlaying()).toBe(true);
+      expect(engine.position()).toBeGreaterThanOrEqual(20);
+      expect(engine.position()).toBeLessThan(30);
+    });
+
+    it('partir avant A joue jusqu’à B puis boucle', async () => {
+      store.setLoop(20, 30, 100);
+      await engine.play();
+      expect(context.sources[0].loop).toBe(true);
+      playFor(31);
+      expect(engine.position()).toBeCloseTo(21);
+    });
+
+    it('partir après B joue normalement jusqu’à la fin', async () => {
+      store.setLoop(20, 30, 100);
+      await engine.seek(50);
+      await engine.play();
+      expect(context.sources[0].loop).toBe(false);
+      playFor(10);
+      expect(engine.position()).toBeCloseTo(60);
+    });
+
+    it('activer la boucle pendant la lecture modifie les sources sans les relancer', async () => {
+      await engine.seek(22);
+      await engine.play();
+      playFor(2);
+      store.setLoop(20, 30, 100);
+      TestBed.tick();
+      expect(context.sources).toHaveLength(2);
+      expect(context.sources[0]).toMatchObject({ loop: true, loopStart: 20, loopEnd: 30 });
+      context.currentTime += 7;
+      vi.advanceTimersByTime(50);
+      expect(engine.position()).toBeCloseTo(21);
+    });
+
+    it('une boucle posée avant la tête de lecture y ramène la lecture', async () => {
+      await engine.seek(60);
+      await engine.play();
+      store.setLoop(20, 30, 100);
+      TestBed.tick();
+      await Promise.resolve();
+      expect(context.sources).toHaveLength(4);
+      expect(context.sources[2].start).toHaveBeenCalledWith(expect.any(Number), 20);
+    });
+
+    it('désactiver la boucle laisse la lecture continuer tout droit', async () => {
+      store.setLoop(20, 30, 100);
+      await engine.seek(25);
+      await engine.play();
+      store.toggleLoop();
+      TestBed.tick();
+      expect(context.sources[0].loop).toBe(false);
+      playFor(10);
+      expect(engine.position()).toBeCloseTo(35);
     });
   });
 });

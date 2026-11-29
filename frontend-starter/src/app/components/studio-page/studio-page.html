@@ -65,6 +65,28 @@
         {{ engine.isPlaying() ? '⏸ Pause' : '▶ Lecture' }}
       </button>
       <button type="button" (click)="stopPlayback()">⏹ Stop</button>
+      <div class="loop-controls" role="group" aria-label="Boucle A–B">
+        <button
+          type="button"
+          class="loop-toggle"
+          [attr.aria-pressed]="studio.mixer().loopEnabled"
+          [disabled]="!studio.mixer().loop"
+          [title]="studio.mixer().loop ? 'Activer ou couper la boucle' : 'Glisse sur une forme d’onde ou utilise A et B pour créer une boucle'"
+          (click)="studio.toggleLoop()"
+        >
+          🔁 Boucle
+        </button>
+        <button type="button" (click)="setLoopPoint('start')" aria-label="Placer le début de boucle (A) sur la position de lecture">
+          A
+        </button>
+        <button type="button" (click)="setLoopPoint('end')" aria-label="Placer la fin de boucle (B) sur la position de lecture">
+          B
+        </button>
+        @if (studio.mixer().loop; as loop) {
+          <span class="loop-range">{{ formatLoopTime(loop.start) }} → {{ formatLoopTime(loop.end) }}</span>
+          <button type="button" class="loop-clear" (click)="studio.clearLoop()" aria-label="Effacer la boucle">✕</button>
+        }
+      </div>
       <span class="transport-time">
         {{ formatTime(engine.position()) }} / {{ formatTime(engine.duration()) }}
       </span>
@@ -156,7 +178,10 @@
               [label]="track.name"
               [position]="engine.position()"
               [duration]="engine.duration()"
+              [loop]="studio.mixer().loop"
+              [loopEnabled]="studio.mixer().loopEnabled"
               (seek)="seekTo($event)"
+              (loopSelect)="studio.setLoop($event.a, $event.b, engine.duration())"
             />
           </li>
         }

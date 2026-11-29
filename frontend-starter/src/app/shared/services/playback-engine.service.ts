@@ -5,6 +5,7 @@ import { AudioEffect, EffectState } from '../models/audio-effect.model';
 import { trackPan, trackVolume } from '../models/mixer-state.model';
 import { StudioTrack } from '../models/studio-track.model';
 import { audibleTrackIds, sameIds } from '../utils/audible-tracks';
+import { LoopRegion, loopedPosition, sameLoop } from '../utils/loop-region';
 import { AudioContextService } from './audio-context.service';
 import { StudioStore } from './studio.store';
 
@@ -53,6 +54,10 @@ function sameSettings(a: Map<string, ChannelSettings>, b: Map<string, ChannelSet
  * garde son état pendant les pauses et les déplacements : seules les sources
  * sont recréées. Mute, solo, volume, balance et effets changent en direct, sans
  * relancer la lecture. Une piste coupée ou hors solo a un gain de 0.
+ *
+ * Boucle A–B (mission A4) : propriétés natives `loop`, `loopStart` et `loopEnd`
+ * des sources. Le navigateur revient à A au sample près, sans coupure, et toutes
+ * les sources ayant les mêmes A et B restent synchronisées.
  */
 @Injectable({ providedIn: 'root' })
 export class PlaybackEngineService {
@@ -72,6 +77,10 @@ export class PlaybackEngineService {
   private timer: ReturnType<typeof setInterval> | null = null;
   /** Incrémenté à chaque arrêt : invalide un démarrage encore en attente. */
   private run = 0;
+  /** Boucle appliquée aux sources en cours (null si elles jouent sans boucler). */
+  private activeLoop: LoopRegion | null = null;
+  /** Dernière boucle demandée déjà prise en compte, pour ne réagir qu'à un vrai changement. */
+  private handledLoop: LoopRegion | null = null;
 
   readonly isPlaying = computed(() => this.studio.mixer().isPlaying);
   /** Position de lecture en secondes. */
@@ -107,6 +116,14 @@ export class PlaybackEngineService {
     { equal: sameSettings },
   );
   private readonly masterVolume = computed(() => this.studio.mixer().masterVolume);
+  /** Boucle demandée par l'utilisateur, `null` si désactivée. */
+  readonly loop = computed(
+    () => {
+      const { loop, loopEnabled } = this.studio.mixer();
+      return loopEnabled ? loop : null;
+    },
+    { equal: sameLoop },
+  );
   /** Chaîne d'effets de chaque piste (EQ par défaut si elle n'a pas été réglée). */
   private readonly trackEffects = computed(() => {
     const all = this.studio.effects();
@@ -131,6 +148,11 @@ export class PlaybackEngineService {
           setAudioParam(this.master.gain, volume, this.master.context);
         }
       });
+    });
+    // Boucle posée, déplacée, activée ou désactivée pendant la lecture (A4).
+    effect(() => {
+      const loop = this.loop();
+      untracked(() => this.onLoopChanged(loop));
     });
     // Ajout, retrait, ordre et réglages des effets (A3), appliqués en direct.
     effect(() => {
@@ -199,6 +221,8 @@ export class PlaybackEngineService {
       const master = this.masterFor(context);
       const tracks = this.studio.tracks();
       const settings = this.channelSettings();
+      this.handledLoop = this.loop();
+      const loop = this.loopFor(offset);
       // Même instant de départ et même offset pour toutes les pistes : elles restent synchronisées.
       const when = context.currentTime + START_DELAY;
       this.sources = tracks
@@ -207,11 +231,13 @@ export class PlaybackEngineService {
           const channel = this.channelFor(context, master, track.id, settings.get(track.id));
           const source = context.createBufferSource();
           source.buffer = track.buffer;
+          applyLoop(source, loop);
           source.connect(channel.input);
           source.start(when, offset);
           return source;
         });
       this.playingTracks = tracks;
+      this.activeLoop = loop;
       this.startedAt = when;
       this.startOffset = offset;
       this.studio.updateMixer({ isPlaying: true, position: offset });
@@ -225,7 +251,7 @@ export class PlaybackEngineService {
 
   private tick(): void {
     const position = this.elapsed();
-    if (position >= this.duration()) {
+    if (!this.activeLoop && position >= this.duration()) {
       this.stop();
       return;
     }
@@ -235,7 +261,44 @@ export class PlaybackEngineService {
   /** Position calculée depuis l'horloge audio, plus précise qu'un compteur de minuteur. */
   private elapsed(): number {
     const context = this.audioContext.getOrCreate();
-    return this.startOffset + Math.max(0, context.currentTime - this.startedAt);
+    return loopedPosition(this.startOffset + Math.max(0, context.currentTime - this.startedAt), this.activeLoop);
+  }
+
+  /**
+   * Boucle à appliquer pour une lecture qui part de `offset`. Partir après B joue
+   * normalement jusqu'à la fin, comme dans un séquenceur ; partir avant A joue
+   * jusqu'à B puis boucle.
+   */
+  private loopFor(offset: number): LoopRegion | null {
+    const loop = this.loop();
+    return loop && offset < loop.end ? loop : null;
+  }
+
+  private onLoopChanged(loop: LoopRegion | null): void {
+    if (sameLoop(loop, this.handledLoop)) {
+      return;
+    }
+    this.handledLoop = loop;
+    if (!this.isPlaying()) {
+      return;
+    }
+    const position = this.elapsed();
+    if (loop && position >= loop.end) {
+      // La boucle vient d'être posée avant la tête de lecture : on va travailler ce passage.
+      void this.startAt(loop.start);
+      return;
+    }
+    // Les sources lisent `loop`, `loopStart` et `loopEnd` en direct : pas besoin de les recréer.
+    for (const source of this.sources) {
+      applyLoop(source, loop);
+    }
+    // Nouveau point de départ du calcul de position, sauf si les sources n'ont pas encore démarré.
+    const now = this.audioContext.getOrCreate().currentTime;
+    if (now > this.startedAt) {
+      this.startOffset = position;
+      this.startedAt = now;
+    }
+    this.activeLoop = loop;
   }
 
   private onTracksChanged(tracks: StudioTrack[]): void {
@@ -389,5 +452,14 @@ export class PlaybackEngineService {
     }
     this.sources = [];
     this.playingTracks = [];
+    this.activeLoop = null;
+  }
+}
+
+function applyLoop(source: AudioBufferSourceNode, loop: LoopRegion | null): void {
+  source.loop = !!loop;
+  if (loop) {
+    source.loopStart = loop.start;
+    source.loopEnd = loop.end;
   }
 }

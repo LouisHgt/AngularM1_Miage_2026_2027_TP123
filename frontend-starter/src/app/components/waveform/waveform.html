@@ -8,8 +8,24 @@
   [attr.aria-valuenow]="position()"
   [attr.aria-valuetext]="valueText()"
   (click)="onClick($event)"
+  (pointerdown)="onPointerDown($event)"
+  (pointermove)="onPointerMove($event)"
+  (pointerup)="onPointerUp()"
+  (pointercancel)="onPointerUp()"
   (keydown)="onKeydown($event)"
 >
   <canvas #canvas aria-hidden="true"></canvas>
+  @if (loopStyle(); as region) {
+    <div
+      class="loop"
+      [class.active]="loopEnabled() || dragRegion()"
+      [style.left.%]="region.left"
+      [style.width.%]="region.width"
+      aria-hidden="true"
+    >
+      <span class="marker start">A</span>
+      <span class="marker end">B</span>
+    </div>
+  }
   <div class="playhead" [style.left.%]="playheadPercent()"></div>
 </div>

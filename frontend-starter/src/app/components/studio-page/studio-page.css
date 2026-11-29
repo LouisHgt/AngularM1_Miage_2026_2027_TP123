@@ -35,6 +35,7 @@ progress {
 
 .transport {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   margin-bottom: 1rem;
@@ -42,6 +43,35 @@ progress {
 
 .transport-play {
   min-width: 7.5rem;
+}
+
+.loop-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.loop-controls button {
+  min-width: 2.2rem;
+  padding: 0.35rem 0.6rem;
+}
+
+.loop-toggle[aria-pressed='true'] {
+  background: #f2c14e;
+  border-color: #b8860b;
+  color: #3d2c00;
+}
+
+.loop-range {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+}
+
+.loop-clear {
+  background: #ffffff;
+  color: #3f5a53;
+  border: 1px solid #9fb8b1;
 }
 
 .transport-time {
