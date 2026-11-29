@@ -1,0 +1,57 @@
+:host {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.knob {
+  border-radius: 50%;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  line-height: 0;
+}
+
+.knob:focus-visible {
+  outline: 3px solid #1f6f5c;
+  outline-offset: 2px;
+}
+
+svg {
+  display: block;
+}
+
+.track,
+.value {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.track {
+  stroke: #d5e2de;
+}
+
+.value {
+  stroke: #1f6f5c;
+}
+
+.cap {
+  fill: #ffffff;
+  stroke: #9fb8b1;
+  stroke-width: 1;
+}
+
+.needle {
+  stroke: #173f35;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.caption {
+  font-size: 0.72rem;
+  color: #3f5a53;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

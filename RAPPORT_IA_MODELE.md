@@ -390,3 +390,70 @@ Capture à ajouter : `captures/a1-transport.png`.
 - Comment `computePeaks` réduit des millions d'échantillons à 1000 barres.
 - Pourquoi l'original est coupé quand les stems existent, et comment un `GainNode` à 0 coupe une piste sans arrêter la lecture.
 - Pourquoi la forme d'onde émet un événement au lieu d'appeler le moteur elle-même.
+
+
+# Rapport d'usage de l'IA - TP4 : console de mixage (A2)
+
+## Outil et modèle
+
+Claude Code (application de bureau), modèle Claude Opus 5.5.
+
+## Objectif
+
+Mission A2 : bouton rotatif réutilisable, volume, balance, mute et solo par piste.
+
+## Prompt principal
+
+« Merge dans dev-louis et push, puis on passe à A2 ». A1 a été fusionné sans pull
+request dans `dev-louis` (avance rapide), car la relecture de Rémi se fera sur la
+pull request de `dev-louis` vers `dev`.
+
+## Plan proposé par l'agent
+
+1. Ajouter volume et balance par piste au `MixerState` et des actions au `StudioStore`.
+2. Créer un composant bouton rotatif accessible.
+3. Construire un canal par piste dans le moteur (gain puis balance), mis à jour en direct.
+4. Ajouter la console dans la page studio et remplacer l'écoute seule de B1 par le solo.
+5. Écrire les tests et vérifier dans le navigateur.
+
+## Vérifications réalisées par l'agent
+
+- `npm test` : 130 tests passent. `npm run build` passe.
+- Navigateur : solo, volume, balance au clavier et à la souris pendant la lecture,
+  affichage mobile.
+- Erreur corrigée en cours de route : un test de A1 prenait le premier
+  `role="slider"` de la page, qui est devenu le bouton Général.
+
+## Vérifications réalisées par le binôme
+
+- À faire : écoute réelle (balance perçue à gauche et à droite, absence de clic en
+  coupant une piste).
+
+## Erreurs ou propositions rejetées
+
+| Proposition | Décision et raison |
+|---|---|
+| Garder « Seule » à côté du solo | écartée : les deux font la même chose, et « Seule » n'est pas synchronisé avec le reste du morceau |
+| Régler le bouton rotatif avec la molette de la souris | écartée : elle détournerait le défilement de la page |
+| Volume en décibels | reporté : le pourcentage est plus lisible pour commencer |
+
+## Fichiers modifiés ou créés
+
+| Fichier (depuis `frontend-starter/src/app`) | Rôle |
+|---|---|
+| `components/knob/*` | bouton rotatif réutilisable |
+| `shared/models/mixer-state.model.ts` | `trackVolumes`, `trackPans` et valeurs par défaut |
+| `shared/services/studio.store.ts` | actions mute, solo, volume, balance, volume général |
+| `shared/services/playback-engine.service.ts` | canal par piste (gain puis balance), réglages en direct, lissage |
+| `shared/utils/mixer-format.ts` | affichage « 50 % », « G 30 » |
+| `components/studio-page/*` | console sur chaque piste, volume général |
+| `shared/services/track-preview.service.ts` | supprimé (remplacé par le solo) |
+| fichiers `*.spec.ts` | tests |
+
+## Ce que chaque membre sait expliquer sans l'agent
+
+- Pourquoi le gain est avant le `StereoPannerNode`, et ce que fait la balance sur un signal stéréo.
+- Pourquoi `setTargetAtTime` plutôt que d'écrire directement `gain.value`.
+- La règle du solo : s'il y a au moins un solo, seules les pistes en solo sont audibles.
+- Pourquoi `channelSettings` est un `computed` avec une égalité personnalisée.
+- Comment le bouton rotatif reste accessible au clavier et aux lecteurs d'écran.

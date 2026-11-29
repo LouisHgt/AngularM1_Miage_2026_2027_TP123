@@ -382,3 +382,63 @@ d'onde cliquable pour se déplacer dans le morceau.
 - Recharger directement une URL `/studio/…` donne une page blanche :
   `src/index.html` n'a pas de `<base href="/">`. Le problème existe depuis le
   package de départ et n'est pas lié à A1.
+
+## Mission A2 — Console de mixage
+
+### Objectif
+
+Régler chaque piste comme sur une table de mixage : volume, balance gauche/droite,
+mute et solo, avec un bouton rotatif réutilisable (il servira aussi aux effets de
+A3 et à l'entrée live de B4).
+
+### Fonctionnalités réalisées
+
+- Sur chaque piste : boutons **M** (mute) et **S** (solo), bouton rotatif
+  **Volume** (0 à 150 %) et **Balance** (G 100 à D 100).
+- Bouton rotatif **Général** (volume du bus maître) dans la barre de transport.
+- Plusieurs pistes peuvent être en solo en même temps. S'il y a au moins un solo,
+  seules les pistes en solo sont entendues.
+- Tous les réglages s'appliquent **pendant la lecture**, sans la relancer.
+- Une piste qu'on n'entend pas (coupée ou hors solo) a sa forme d'onde grisée.
+  L'original, coupé à l'arrivée des stems (A1), peut maintenant être réactivé avec M.
+- Le bouton « Seule » de B1 et son `TrackPreviewService` sont supprimés : le solo
+  fait la même chose, en restant synchronisé avec le reste du morceau.
+
+### Choix techniques
+
+- `KnobComponent` (`components/knob`) : `model()` pour la valeur (`[(value)]`).
+  C'est un vrai contrôle `role="slider"` avec `aria-valuetext` (« 50 % », « G 30 ») et
+  un nom accessible complet (« Volume de Voix »).
+  - Souris ou doigt : glisser verticalement (Maj = réglage fin), avec `setPointerCapture`.
+  - Clavier : flèches, Page haut/bas, Début, Fin.
+  - Double-clic ou Retour arrière : valeur par défaut.
+  - Mode `bipolar` pour la balance : l'arc part du centre.
+- Graphe d'une piste : `source → GainNode (volume) → StereoPannerNode (balance) → master`.
+  Le gain vaut `volume` si la piste est audible, 0 sinon.
+- L'état vit dans `StudioStore.mixer` : `trackVolumes` et `trackPans` (absents =
+  100 % et centre), `mutedTrackIds`, `soloTrackIds`, `masterVolume`. Le store a les
+  actions `toggleMute`, `toggleSolo`, `setTrackVolume`, `setTrackPan` et
+  `setMasterVolume`. Les valeurs sont bornées, et `removeTrack` nettoie les réglages.
+- Le moteur calcule `channelSettings` (un `computed` qui ne change que si un réglage
+  change, pas à chaque rafraîchissement de la position) et un `effect` applique les
+  valeurs aux nœuds.
+- Les changements passent par `setTargetAtTime` (constante de 15 ms) : un saut
+  brutal de gain s'entend comme un clic.
+
+### Tests et vérifications
+
+- Nouveaux tests : `knob.spec.ts` (8), `mixer-format.spec.ts` (3),
+  `studio.store.spec.ts` (+3), `playback-engine.service.spec.ts` (+5, et le test du
+  graphe vérifie maintenant gain → balance → master), `studio-page.spec.ts` (+4).
+  Les 8 tests de `TrackPreviewService` sont partis avec le service.
+- `npm test` : 130 tests passent dans 18 fichiers. `npm run build` passe.
+- Navigateur, pendant la lecture des 4 stems :
+  - Solo sur Basse : seul ce stem garde un gain de 1 et les autres formes d'onde sont grisées.
+  - Voix réglée à 50 % et Batterie à G 60 au clavier, sans relancer la lecture.
+  - Balance glissée à la souris jusqu'à D 74.
+  - Affichage mobile (375 px) sans défilement horizontal.
+
+### Limites et suites
+
+- Pas encore d'indicateur de niveau : les vu-mètres sont la mission B3.
+- Les réglages ne sont pas sauvegardés : ils sont perdus en quittant le studio.

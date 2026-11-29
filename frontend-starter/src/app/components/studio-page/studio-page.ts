@@ -6,14 +6,16 @@ import { StemSeparationMode } from '../../shared/models/stem-separation.model';
 import { STEM_SEPARATION_MODELS, StemSeparationService } from '../../shared/services/stem-separation.service';
 import { PlaybackEngineService } from '../../shared/services/playback-engine.service';
 import { StudioStore } from '../../shared/services/studio.store';
-import { TrackPreviewService } from '../../shared/services/track-preview.service';
 import { TrackService } from '../../shared/services/track.service';
 import { apiErrorMessage } from '../../shared/utils/api-error';
 import { StudioTrack } from '../../shared/models/studio-track.model';
+import { KnobComponent } from '../knob/knob';
 import { WaveformComponent } from '../waveform/waveform';
+import { trackPan, trackVolume } from '../../shared/models/mixer-state.model';
+import { formatPan, formatVolume } from '../../shared/utils/mixer-format';
 
 @Component({
-  imports: [RouterLink, WaveformComponent],
+  imports: [RouterLink, WaveformComponent, KnobComponent],
   host: { '(document:keydown.space)': 'onSpace($event)' },
   templateUrl: './studio-page.html',
   styleUrl: './studio-page.css',
@@ -23,7 +25,6 @@ export class StudioPageComponent {
   private readonly trackService = inject(TrackService);
   private readonly audioContext = inject(AudioContextService);
   readonly stemSeparation = inject(StemSeparationService);
-  readonly preview = inject(TrackPreviewService);
   readonly engine = inject(PlaybackEngineService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -35,7 +36,6 @@ export class StudioPageComponent {
 
   constructor() {
     // Le store est un singleton : on repart d'un studio vide pour ne montrer que le morceau ouvert.
-    this.preview.stop();
     this.engine.stop();
     this.studio.clear();
     this.stemSeparation.reset();
@@ -85,15 +85,12 @@ export class StudioPageComponent {
     this.destroyRef.onDestroy(() => subscription.unsubscribe());
     this.destroyRef.onDestroy(() => this.stemSeparation.dispose());
     this.destroyRef.onDestroy(() => {
-      this.preview.stop();
       this.engine.stop();
       this.studio.clear();
     });
   }
 
-  /** Lecture ou pause de toutes les pistes ; coupe l'écoute individuelle d'une piste. */
   togglePlay(): void {
-    this.preview.stop();
     void this.engine.togglePlay();
   }
 
@@ -105,17 +102,35 @@ export class StudioPageComponent {
     void this.engine.seek(seconds);
   }
 
-  /** Écoute d'une seule piste (B1) : met d'abord le morceau complet en pause. */
-  previewTrack(track: StudioTrack): void {
-    this.engine.pause();
-    void this.preview.toggle(track);
+  isMuted(trackId: string): boolean {
+    return this.studio.mixer().mutedTrackIds.includes(trackId);
   }
 
-  mutedReason(track: StudioTrack): string {
-    return track.kind === 'original'
-      ? 'Les stems redonnent déjà le morceau : l’original est coupé pour ne pas doubler le son.'
-      : 'Piste coupée.';
+  isSolo(trackId: string): boolean {
+    return this.studio.mixer().soloTrackIds.includes(trackId);
   }
+
+  volume(trackId: string): number {
+    return trackVolume(this.studio.mixer(), trackId);
+  }
+
+  pan(trackId: string): number {
+    return trackPan(this.studio.mixer(), trackId);
+  }
+
+  muteTitle(track: StudioTrack): string {
+    if (this.isMuted(track.id) && track.kind === 'original' && this.hasStems()) {
+      return 'Original coupé : les stems redonnent déjà le morceau. Clique pour le réentendre.';
+    }
+    return this.isMuted(track.id) ? 'Réactiver la piste' : 'Couper la piste';
+  }
+
+  hasStems(): boolean {
+    return this.studio.tracks().some((track) => track.kind === 'stem');
+  }
+
+  readonly formatVolume = formatVolume;
+  readonly formatPan = formatPan;
 
   /** Espace lance ou met en pause, sauf dans un champ ou sur un bouton (qui gèrent déjà Espace). */
   onSpace(event: Event): void {
@@ -142,7 +157,6 @@ export class StudioPageComponent {
   deleteDraft(): void {
     const original = this.studio.tracks().find((track) => track.kind === 'original');
     if (original) {
-      this.preview.stop();
       void this.stemSeparation.deleteDraft(original.id);
     }
   }

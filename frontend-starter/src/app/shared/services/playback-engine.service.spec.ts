@@ -28,6 +28,12 @@ function fakeContext() {
       context.gains.push(node);
       return node;
     }),
+    panners: [] as { pan: { value: number }; connect: ReturnType<typeof vi.fn> }[],
+    createStereoPanner: vi.fn(() => {
+      const node = { context, pan: { value: 0 }, connect: vi.fn(), disconnect: vi.fn() };
+      context.panners.push(node);
+      return node;
+    }),
     createBufferSource: vi.fn(() => {
       const source = fakeSource();
       context.sources.push(source);
@@ -194,10 +200,14 @@ describe('PlaybackEngineService', () => {
     /** Gain de la piste n (le gain 0 est le bus maître). */
     const trackGain = (index: number) => context.gains[index + 1].gain.value;
 
-    it('chaque piste passe par son propre gain', async () => {
+    it('chaque piste passe par son gain puis sa balance, puis le bus maître', async () => {
       await engine.play();
+      const master = context.gains[0];
       expect(context.sources[0].connect).toHaveBeenCalledWith(context.gains[1]);
+      expect(context.gains[1].connect).toHaveBeenCalledWith(context.panners[0]);
+      expect(context.panners[0].connect).toHaveBeenCalledWith(master);
       expect(context.sources[1].connect).toHaveBeenCalledWith(context.gains[2]);
+      expect(context.gains[2].connect).toHaveBeenCalledWith(context.panners[1]);
     });
 
     it('une piste coupée démarre avec un gain à 0', async () => {
@@ -238,6 +248,57 @@ describe('PlaybackEngineService', () => {
       store.addTrack(track('prise', 100, 'recording'));
       TestBed.tick();
       expect(store.mixer().mutedTrackIds).toEqual([]);
+    });
+  });
+
+  describe('volume et balance (A2)', () => {
+    const trackGain = (index: number) => context.gains[index + 1].gain.value;
+
+    it('démarre chaque piste avec son volume et sa balance', async () => {
+      store.setTrackVolume('voix', 0.4);
+      store.setTrackPan('batterie', -0.5);
+      await engine.play();
+      expect(trackGain(0)).toBe(0.4);
+      expect(trackGain(1)).toBe(1);
+      expect(context.panners[0].pan.value).toBe(0);
+      expect(context.panners[1].pan.value).toBe(-0.5);
+    });
+
+    it('applique volume et balance pendant la lecture sans la relancer', async () => {
+      await engine.play();
+      store.setTrackVolume('batterie', 1.2);
+      store.setTrackPan('voix', 0.8);
+      TestBed.tick();
+      expect(trackGain(1)).toBe(1.2);
+      expect(context.panners[0].pan.value).toBe(0.8);
+      expect(context.sources).toHaveLength(2);
+    });
+
+    it('une piste coupée reste à 0 même si on monte son volume', async () => {
+      store.toggleMute('voix');
+      await engine.play();
+      store.setTrackVolume('voix', 1.5);
+      TestBed.tick();
+      expect(trackGain(0)).toBe(0);
+      store.toggleMute('voix');
+      TestBed.tick();
+      expect(trackGain(0)).toBe(1.5);
+    });
+
+    it('le volume général règle le bus maître', async () => {
+      await engine.play();
+      store.setMasterVolume(0.3);
+      TestBed.tick();
+      expect(context.gains[0].gain.value).toBe(0.3);
+    });
+
+    it('lisse les changements quand le navigateur sait le faire, pour éviter les clics', async () => {
+      await engine.play();
+      const param = context.gains[1].gain as { value: number; setTargetAtTime?: ReturnType<typeof vi.fn> };
+      param.setTargetAtTime = vi.fn();
+      store.setTrackVolume('voix', 0.2);
+      TestBed.tick();
+      expect(param.setTargetAtTime).toHaveBeenCalledWith(0.2, context.currentTime, expect.any(Number));
     });
   });
 });

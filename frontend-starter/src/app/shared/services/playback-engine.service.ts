@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { trackPan, trackVolume } from '../models/mixer-state.model';
 import { StudioTrack } from '../models/studio-track.model';
 import { audibleTrackIds, sameIds } from '../utils/audible-tracks';
 import { AudioContextService } from './audio-context.service';
@@ -10,6 +11,39 @@ import { StudioStore } from './studio.store';
  */
 export const START_DELAY = 0.05;
 const POSITION_REFRESH_MS = 50;
+/** Constante de temps des changements de volume : assez courte pour être immédiate, sans clic audible. */
+const PARAM_SMOOTHING = 0.015;
+
+/** Réglages appliqués au canal d'une piste : `gain` vaut 0 si la piste est coupée. */
+export interface ChannelSettings {
+  gain: number;
+  pan: number;
+}
+
+/** Nœuds propres à une piste : son volume puis sa balance. */
+interface Channel {
+  gain: GainNode;
+  panner: StereoPannerNode;
+}
+
+function sameSettings(a: Map<string, ChannelSettings>, b: Map<string, ChannelSettings>): boolean {
+  return (
+    a.size === b.size &&
+    [...a].every(([id, settings]) => b.get(id)?.gain === settings.gain && b.get(id)?.pan === settings.pan)
+  );
+}
+
+/** Change un paramètre audio en douceur : un saut brutal de gain s'entend comme un clic. */
+function setParam(param: AudioParam, value: number, context: BaseAudioContext): void {
+  if (param.value === value) {
+    return;
+  }
+  if (typeof param.setTargetAtTime === 'function') {
+    param.setTargetAtTime(value, context.currentTime, PARAM_SMOOTHING);
+  } else {
+    param.value = value;
+  }
+}
 
 /**
  * Moteur de lecture du studio (mission A1) : joue toutes les pistes du
@@ -19,8 +53,10 @@ const POSITION_REFRESH_MS = 50;
  * et changement de pistes recréent donc toutes les sources à la bonne position.
  * L'état du transport (lecture, position) est rangé dans `StudioStore.mixer`.
  *
- * Chaque piste passe par son propre `GainNode` : une piste coupée (mute) ou
- * hors solo y est mise à 0, sans arrêter la lecture des autres.
+ * Graphe d'une piste (missions A1 et A2) :
+ * `AudioBufferSourceNode → GainNode (volume) → StereoPannerNode (balance) → master → sortie`.
+ * Mute, solo, volume et balance changent les paramètres de ces nœuds en direct,
+ * sans relancer la lecture. Une piste coupée ou hors solo a un gain de 0.
  */
 @Injectable({ providedIn: 'root' })
 export class PlaybackEngineService {
@@ -28,8 +64,8 @@ export class PlaybackEngineService {
   private readonly studio = inject(StudioStore);
 
   private sources: AudioBufferSourceNode[] = [];
-  /** Gain de chaque piste en cours de lecture, par identifiant de piste. */
-  private trackGains = new Map<string, GainNode>();
+  /** Canal (gain et balance) de chaque piste en cours de lecture. */
+  private channels = new Map<string, Channel>();
   /** Vrai si le studio contenait déjà des stems au dernier changement de pistes. */
   private hadStems = false;
   private playingTracks: StudioTrack[] = [];
@@ -57,6 +93,24 @@ export class PlaybackEngineService {
     },
     { equal: sameIds },
   );
+  /** Gain et balance de chaque piste, recalculés seulement quand un réglage change. */
+  readonly channelSettings = computed(
+    () => {
+      const mixer = this.studio.mixer();
+      const audible = this.audibleIds();
+      return new Map(
+        this.studio.tracks().map((track): [string, ChannelSettings] => [
+          track.id,
+          {
+            gain: audible.has(track.id) ? trackVolume(mixer, track.id) : 0,
+            pan: trackPan(mixer, track.id),
+          },
+        ]),
+      );
+    },
+    { equal: sameSettings },
+  );
+  private readonly masterVolume = computed(() => this.studio.mixer().masterVolume);
 
   constructor() {
     // Les stems (B1) et les prises (B5) arrivent pendant que le morceau peut être en lecture.
@@ -64,10 +118,18 @@ export class PlaybackEngineService {
       const tracks = this.studio.tracks();
       untracked(() => this.onTracksChanged(tracks));
     });
-    // Mute et solo s'appliquent tout de suite, pendant la lecture.
+    // Mute, solo, volume et balance s'appliquent tout de suite, pendant la lecture.
     effect(() => {
-      const audible = this.audibleIds();
-      untracked(() => this.applyGains(audible));
+      const settings = this.channelSettings();
+      untracked(() => this.applyChannelSettings(settings));
+    });
+    effect(() => {
+      const volume = this.masterVolume();
+      untracked(() => {
+        if (this.master) {
+          setParam(this.master.gain, volume, this.master.context);
+        }
+      });
     });
   }
 
@@ -126,19 +188,17 @@ export class PlaybackEngineService {
       }
       const master = this.masterFor(context);
       const tracks = this.studio.tracks();
-      const audible = this.audibleIds();
+      const settings = this.channelSettings();
       // Même instant de départ et même offset pour toutes les pistes : elles restent synchronisées.
       const when = context.currentTime + START_DELAY;
       this.sources = tracks
         .filter((track) => offset < track.buffer.duration)
         .map((track) => {
-          const gain = context.createGain();
-          gain.gain.value = audible.has(track.id) ? 1 : 0;
-          gain.connect(master);
-          this.trackGains.set(track.id, gain);
+          const channel = this.createChannel(context, master, settings.get(track.id));
+          this.channels.set(track.id, channel);
           const source = context.createBufferSource();
           source.buffer = track.buffer;
-          source.connect(gain);
+          source.connect(channel.gain);
           source.start(when, offset);
           return source;
         });
@@ -204,13 +264,27 @@ export class PlaybackEngineService {
     this.hadStems = hasStems;
   }
 
-  private applyGains(audible: ReadonlySet<string>): void {
-    for (const [trackId, gain] of this.trackGains) {
-      gain.gain.value = audible.has(trackId) ? 1 : 0;
+  private createChannel(context: AudioContext, master: GainNode, settings?: ChannelSettings): Channel {
+    const gain = context.createGain();
+    gain.gain.value = settings?.gain ?? 1;
+    const panner = context.createStereoPanner();
+    panner.pan.value = settings?.pan ?? 0;
+    gain.connect(panner);
+    panner.connect(master);
+    return { gain, panner };
+  }
+
+  private applyChannelSettings(settings: Map<string, ChannelSettings>): void {
+    for (const [trackId, channel] of this.channels) {
+      const target = settings.get(trackId);
+      if (target) {
+        setParam(channel.gain.gain, target.gain, channel.gain.context);
+        setParam(channel.panner.pan, target.pan, channel.panner.context);
+      }
     }
   }
 
-  /** Bus de sortie commun à toutes les pistes ; le volume général (A2) s'y appliquera. */
+  /** Bus de sortie commun à toutes les pistes, réglé par le volume général. */
   private masterFor(context: AudioContext): GainNode {
     if (!this.master || this.master.context !== context) {
       this.master = context.createGain();
@@ -237,10 +311,11 @@ export class PlaybackEngineService {
       source.disconnect();
     }
     this.sources = [];
-    for (const gain of this.trackGains.values()) {
-      gain.disconnect();
+    for (const channel of this.channels.values()) {
+      channel.gain.disconnect();
+      channel.panner.disconnect();
     }
-    this.trackGains.clear();
+    this.channels.clear();
     this.playingTracks = [];
   }
 }

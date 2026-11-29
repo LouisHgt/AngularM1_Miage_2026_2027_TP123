@@ -5,7 +5,6 @@ import { of, throwError } from 'rxjs';
 import { AudioContextService } from '../../shared/services/audio-context.service';
 import { PlaybackEngineService } from '../../shared/services/playback-engine.service';
 import { StudioStore } from '../../shared/services/studio.store';
-import { TrackPreviewService } from '../../shared/services/track-preview.service';
 import { TrackService } from '../../shared/services/track.service';
 import { StudioPageComponent } from './studio-page';
 
@@ -105,11 +104,9 @@ describe('StudioPageComponent', () => {
       expect(element.querySelector('.transport-time')?.textContent).toContain('0:00 / 0:30');
     });
 
-    it('le bouton Lecture lance le moteur et coupe l’écoute seule', async () => {
+    it('le bouton Lecture lance le moteur', async () => {
       const { togglePlay } = await openStudio();
-      const stopPreview = vi.spyOn(TestBed.inject(TrackPreviewService), 'stop');
       (fixture.nativeElement.querySelector('.transport-play') as HTMLButtonElement).click();
-      expect(stopPreview).toHaveBeenCalled();
       expect(togglePlay).toHaveBeenCalled();
     });
 
@@ -129,10 +126,53 @@ describe('StudioPageComponent', () => {
     it('un clic sur la forme d’onde déplace la lecture', async () => {
       const { engine } = await openStudio();
       const seek = vi.spyOn(engine, 'seek').mockResolvedValue();
-      const slider = fixture.nativeElement.querySelector('[role="slider"]') as HTMLElement;
+      const slider = fixture.nativeElement.querySelector('app-waveform [role="slider"]') as HTMLElement;
       vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 300 } as DOMRect);
       slider.dispatchEvent(new MouseEvent('click', { clientX: 150 }));
       expect(seek).toHaveBeenCalledWith(15);
+    });
+  });
+
+  describe('console (A2)', () => {
+    async function openStudio() {
+      audio.mockReturnValue(of(new Blob(['audio'], { type: 'audio/mpeg' })));
+      fixture = TestBed.createComponent(StudioPageComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+    const element = () => fixture.nativeElement as HTMLElement;
+
+    it('affiche M, S, volume et balance pour chaque piste, et le volume général', async () => {
+      await openStudio();
+      expect(element().querySelector('[aria-label="Couper Piste track-1"]')).not.toBeNull();
+      expect(element().querySelector('[aria-label="Solo Piste track-1"]')).not.toBeNull();
+      expect(element().querySelector('[aria-label="Volume de Piste track-1"]')).not.toBeNull();
+      expect(element().querySelector('[aria-label="Balance de Piste track-1"]')).not.toBeNull();
+      expect(element().querySelector('[aria-label="Volume général"]')).not.toBeNull();
+    });
+
+    it('M coupe la piste et l’indique avec aria-pressed', async () => {
+      await openStudio();
+      const mute = element().querySelector('.toggle.mute') as HTMLButtonElement;
+      mute.click();
+      fixture.detectChanges();
+      expect(component.studio.mixer().mutedTrackIds).toEqual(['track-1']);
+      expect(mute.getAttribute('aria-pressed')).toBe('true');
+      expect(element().querySelector('.track-row')?.classList).toContain('silent');
+    });
+
+    it('S met la piste en solo', async () => {
+      await openStudio();
+      (element().querySelector('.toggle.solo') as HTMLButtonElement).click();
+      expect(component.studio.mixer().soloTrackIds).toEqual(['track-1']);
+    });
+
+    it('le bouton de volume modifie le volume de la piste dans le store', async () => {
+      await openStudio();
+      const knob = element().querySelector('[aria-label="Volume de Piste track-1"]') as HTMLElement;
+      knob.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+      expect(component.studio.mixer().trackVolumes['track-1']).toBe(0.99);
     });
   });
 });

@@ -24,23 +24,6 @@ progress {
   margin-top: 0.75rem;
 }
 
-.preview-button {
-  margin-left: 0.5rem;
-  padding: 0.2rem 0.7rem;
-  font-size: 0.85rem;
-}
-
-.preview-progress {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0.3rem 0 0.6rem;
-}
-
-.preview-progress input[type='range'] {
-  flex: 1;
-}
-
 .draft-info {
   margin: 0.75rem 0 0.4rem;
 }
@@ -77,42 +60,59 @@ progress {
 
 .track-row {
   display: grid;
-  grid-template-columns: minmax(9rem, 14rem) 1fr;
+  grid-template-columns: minmax(15rem, 17rem) 1fr;
   gap: 0.4rem 1rem;
   align-items: center;
 }
 
-.track-info {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem;
+.master-knob {
+  margin-left: 0.5rem;
+}
+
+.channel {
+  display: grid;
+  gap: 0.35rem;
   min-width: 0;
+}
+
+.channel-title {
   overflow-wrap: anywhere;
 }
 
-.track-row .preview-progress {
-  grid-column: 2;
+.channel-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.toggle {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid #9fb8b1;
+  background: #ffffff;
+  color: #173f35;
+  font-weight: 700;
+}
+
+.toggle.mute[aria-pressed='true'] {
+  background: #b3261e;
+  border-color: #b3261e;
+  color: #ffffff;
+}
+
+.toggle.solo[aria-pressed='true'] {
+  background: #f2c14e;
+  border-color: #b8860b;
+  color: #3d2c00;
+}
+
+.track-row.silent app-waveform {
+  opacity: 0.4;
 }
 
 @media (max-width: 640px) {
   .track-row {
     grid-template-columns: 1fr;
   }
-
-  .track-row .preview-progress {
-    grid-column: 1;
-  }
-}
-
-.muted-badge {
-  padding: 0.05rem 0.45rem;
-  border-radius: 999px;
-  background: #fbe9e7;
-  color: #8c1d18;
-  font-size: 0.75rem;
-}
-
-app-waveform.muted {
-  opacity: 0.45;
 }
