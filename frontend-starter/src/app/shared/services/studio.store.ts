@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { MixerState } from '../models/mixer-state.model';
+import { MAX_VOLUME, MixerState } from '../models/mixer-state.model';
 import { StudioTrack } from '../models/studio-track.model';
 
 const INITIAL_MIXER_STATE: MixerState = {
@@ -10,7 +10,20 @@ const INITIAL_MIXER_STATE: MixerState = {
   masterVolume: 1,
   mutedTrackIds: [],
   soloTrackIds: [],
+  trackVolumes: {},
+  trackPans: {},
 };
+
+const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
+
+function toggle(ids: string[], id: string): string[] {
+  return ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
+}
+
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const { [key]: _removed, ...rest } = record;
+  return rest;
+}
 
 /** Owns the shared in-memory state of an open studio. */
 @Injectable({ providedIn: 'root' })
@@ -35,6 +48,33 @@ export class StudioStore {
     this.mixer.update((state) => ({ ...state, ...patch }));
   }
 
+  toggleMute(trackId: string): void {
+    this.mixer.update((state) => ({ ...state, mutedTrackIds: toggle(state.mutedTrackIds, trackId) }));
+  }
+
+  /** Plusieurs pistes peuvent être en solo en même temps. */
+  toggleSolo(trackId: string): void {
+    this.mixer.update((state) => ({ ...state, soloTrackIds: toggle(state.soloTrackIds, trackId) }));
+  }
+
+  setTrackVolume(trackId: string, volume: number): void {
+    this.mixer.update((state) => ({
+      ...state,
+      trackVolumes: { ...state.trackVolumes, [trackId]: clamp(volume, 0, MAX_VOLUME) },
+    }));
+  }
+
+  setTrackPan(trackId: string, pan: number): void {
+    this.mixer.update((state) => ({
+      ...state,
+      trackPans: { ...state.trackPans, [trackId]: clamp(pan, -1, 1) },
+    }));
+  }
+
+  setMasterVolume(volume: number): void {
+    this.mixer.update((state) => ({ ...state, masterVolume: clamp(volume, 0, MAX_VOLUME) }));
+  }
+
   /** Vide le studio : à appeler quand on ouvre ou quitte le studio d'un morceau. */
   clear(): void {
     this.tracks.set([]);
@@ -49,6 +89,8 @@ export class StudioStore {
       playingTrackId: state.playingTrackId === id ? null : state.playingTrackId,
       mutedTrackIds: state.mutedTrackIds.filter((trackId) => trackId !== id),
       soloTrackIds: state.soloTrackIds.filter((trackId) => trackId !== id),
+      trackVolumes: without(state.trackVolumes, id),
+      trackPans: without(state.trackPans, id),
     }));
   }
 }

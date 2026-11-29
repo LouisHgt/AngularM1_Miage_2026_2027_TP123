@@ -51,4 +51,37 @@ describe('StudioStore', () => {
     expect(store.tracks()).toEqual([]);
     expect(store.mixer().selectedTrackId).toBeNull();
   });
+
+  it('toggleMute et toggleSolo ajoutent puis retirent la piste', () => {
+    const store = new StudioStore();
+    store.toggleMute('a');
+    store.toggleSolo('a');
+    store.toggleSolo('b');
+    expect(store.mixer().mutedTrackIds).toEqual(['a']);
+    expect(store.mixer().soloTrackIds).toEqual(['a', 'b']);
+    store.toggleMute('a');
+    store.toggleSolo('a');
+    expect(store.mixer().mutedTrackIds).toEqual([]);
+    expect(store.mixer().soloTrackIds).toEqual(['b']);
+  });
+
+  it('borne le volume entre 0 et 150 % et la balance entre -1 et 1', () => {
+    const store = new StudioStore();
+    store.setTrackVolume('a', 3);
+    store.setTrackPan('a', -4);
+    store.setMasterVolume(-1);
+    expect(store.mixer().trackVolumes['a']).toBe(1.5);
+    expect(store.mixer().trackPans['a']).toBe(-1);
+    expect(store.mixer().masterVolume).toBe(0);
+  });
+
+  it('removeTrack oublie le volume et la balance de la piste', () => {
+    const store = new StudioStore();
+    store.addTrack(TRACK);
+    store.setTrackVolume(TRACK.id, 0.5);
+    store.setTrackPan(TRACK.id, 0.5);
+    store.removeTrack(TRACK.id);
+    expect(store.mixer().trackVolumes).toEqual({});
+    expect(store.mixer().trackPans).toEqual({});
+  });
 });
