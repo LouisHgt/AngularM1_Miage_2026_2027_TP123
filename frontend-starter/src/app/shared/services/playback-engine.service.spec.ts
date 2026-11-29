@@ -306,6 +306,32 @@ describe('PlaybackEngineService', () => {
       expect([...engine.audibleIds()]).toEqual(['voix', 'basse']);
     });
 
+    it('réactive l’original quand les stems disparaissent (brouillon supprimé)', () => {
+      store.clear();
+      store.addTrack(track('morceau', 100, 'original'));
+      TestBed.tick();
+      store.addTrack(track('voix'));
+      TestBed.tick();
+      expect(store.mixer().mutedTrackIds).toEqual(['morceau']);
+      store.removeTrack('voix');
+      TestBed.tick();
+      expect(store.mixer().mutedTrackIds).toEqual([]);
+      expect([...engine.audibleIds()]).toEqual(['morceau']);
+    });
+
+    it('laisse coupé un original que l’utilisateur avait coupé lui-même', () => {
+      store.clear();
+      store.addTrack(track('morceau', 100, 'original'));
+      TestBed.tick();
+      store.toggleMute('morceau');
+      TestBed.tick();
+      store.addTrack(track('voix'));
+      TestBed.tick();
+      store.removeTrack('voix');
+      TestBed.tick();
+      expect(store.mixer().mutedTrackIds).toEqual(['morceau']);
+    });
+
     it('ne recoupe pas l’original si l’utilisateur l’a réactivé', () => {
       store.clear();
       store.addTrack(track('morceau', 100, 'original'));

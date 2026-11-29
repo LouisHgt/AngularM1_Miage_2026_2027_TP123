@@ -737,3 +737,45 @@ coup d'œil, comme dans un logiciel de musique, au lieu d'une longue page à fai
 
 La zone « Entrée live » (B4, B5) du schéma pourra prendre place à gauche du rack
 d'effets, sur la même ligne.
+
+## Audit de l'interface du studio
+
+### Démarche
+
+Une trentaine de scénarios joués dans le navigateur, sur chaque zone : barre du haut,
+transport, pistes, rack d'effets. Chaque scénario contient des cas normaux, des cas
+limites et des combinaisons. Après chaque action, on relit l'état réel du store et
+des nœuds Web Audio.
+
+### Ce qui fonctionnait déjà
+
+- Quitter le studio pendant la lecture coupe le son et nettoie les sources et les canaux.
+- Lancer la lecture depuis la toute fin repart du début. Placer B avant A inverse les bords.
+- Espace est ignoré dans le sélecteur de séparation.
+- Deux solos à la fois : les deux pistes sont audibles. Mute et solo sur la même piste :
+  le solo l'emporte.
+- FX : changer de piste change le rack, et les réglages de chaque piste sont conservés.
+
+### Quatre défauts corrigés (branche `fix/studio-audit`)
+
+| Défaut | Correction |
+|---|---|
+| Après « Supprimer le brouillon », l'original restait coupé alors qu'il était la seule piste : plus aucun son | le moteur retient les originaux qu'il a coupés lui-même et les réactive quand les stems disparaissent ; un original coupé à la main reste coupé |
+| Deux effets du même type avaient des noms accessibles identiques (deux « Retirer Reverb ») | numérotation dans les noms accessibles : « Reverb 1 », « Reverb 2 » |
+| Placer A et B au même endroit était ignoré sans explication | le store renvoie si la boucle a été acceptée ; sinon, un message l'explique (« Boucle trop courte… ») |
+| « Supprimer le brouillon » effaçait sans confirmation un calcul de plusieurs minutes | même dialogue de confirmation que pour supprimer une piste de la bibliothèque |
+
+Tests : +7 (225 au total). `npm run build` passe. Navigateur : message de boucle
+affiché ; noms « Retirer Reverb 1 » et « Retirer Reverb 2 » ; dialogue de
+confirmation ouvert puis annulé, brouillon conservé ; après retrait des stems,
+l'original est réactivé et audible.
+
+### Améliorations et manques relevés (non traités)
+
+- Stop pendant une boucle revient à 0:00, et non à A.
+- Relancer la séparation quand les stems existent ne prévient pas que ce sera long.
+- Les valeurs de l'EQ ne sont visibles qu'au survol ; retirer un effet ne peut pas être annulé.
+- Manques : retirer une piste du studio ; réinitialiser le mixage et couper tous les
+  solos ; mémoriser les réglages en quittant le studio ; télécharger un stem ou le
+  mix ; raccourcis clavier ; déplacer les bords A et B à la souris ; zoom sur la forme
+  d'onde ; copier une chaîne d'effets.

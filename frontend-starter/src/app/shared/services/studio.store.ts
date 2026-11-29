@@ -100,14 +100,17 @@ export class StudioStore {
     this.updateMixer({ semitones: Math.round(clamp(semitones, -MAX_SEMITONES, MAX_SEMITONES)) });
   }
 
-  /** Définit la boucle entre deux points (glissement sur la forme d'onde) et l'active. */
-  setLoop(a: number, b: number, duration: number): void {
-    this.applyLoop(normalizeLoop(a, b, duration));
+  /**
+   * Définit la boucle entre deux points (glissement sur la forme d'onde) et l'active.
+   * Renvoie `false` si la région est trop courte : la boucle n'a pas changé.
+   */
+  setLoop(a: number, b: number, duration: number): boolean {
+    return this.applyLoop(normalizeLoop(a, b, duration));
   }
 
-  /** Place A ou B sur `seconds` (boutons du transport) et active la boucle. */
-  setLoopPoint(point: 'start' | 'end', seconds: number, duration: number): void {
-    this.applyLoop(setLoopPoint(this.mixer().loop, point, seconds, duration));
+  /** Place A ou B sur `seconds` (boutons du transport) et active la boucle ; `false` si trop court. */
+  setLoopPoint(point: 'start' | 'end', seconds: number, duration: number): boolean {
+    return this.applyLoop(setLoopPoint(this.mixer().loop, point, seconds, duration));
   }
 
   toggleLoop(): void {
@@ -118,10 +121,11 @@ export class StudioStore {
     this.updateMixer({ loop: null, loopEnabled: false });
   }
 
-  private applyLoop(loop: LoopRegion | null): void {
+  private applyLoop(loop: LoopRegion | null): boolean {
     if (loop) {
       this.updateMixer({ loop, loopEnabled: true });
     }
+    return !!loop;
   }
 
   selectTrack(trackId: string | null): void {

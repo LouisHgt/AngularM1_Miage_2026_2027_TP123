@@ -120,7 +120,9 @@ describe('StudioStore', () => {
 
   it('une boucle trop courte ou inexistante ne s’active pas', () => {
     const store = new StudioStore();
-    store.setLoop(10, 10.01, 100);
+    expect(store.setLoop(10, 10.01, 100)).toBe(false);
+    expect(store.setLoop(10, 20, 100)).toBe(true);
+    store.clearLoop();
     store.toggleLoop();
     expect(store.mixer()).toMatchObject({ loop: null, loopEnabled: false });
   });
