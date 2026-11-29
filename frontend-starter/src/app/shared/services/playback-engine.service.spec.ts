@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { STRETCH_FACTORY } from '../audio/stretch';
 import { StudioTrack } from '../models/studio-track.model';
 import { AudioContextService } from './audio-context.service';
 import { PlaybackEngineService, START_DELAY } from './playback-engine.service';
@@ -75,6 +76,20 @@ function fakeContext() {
 
 type FakeContext = ReturnType<typeof fakeContext>;
 
+/** Faux lecteur Signalsmith (A5) : on vérifie ce que le moteur lui demande. */
+function fakeStretch() {
+  return {
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    schedule: vi.fn().mockResolvedValue(undefined),
+    stop: vi.fn().mockResolvedValue(undefined),
+    addBuffers: vi.fn().mockResolvedValue(0),
+    dropBuffers: vi.fn().mockResolvedValue(undefined),
+    latency: vi.fn().mockResolvedValue(0.12),
+  };
+}
+type FakeStretch = ReturnType<typeof fakeStretch>;
+
 /** Gain (volume) de la piste n : c'est le nœud branché sur sa balance. */
 function channelGain(context: FakeContext, index: number) {
   const gain = context.gains.find((node) => node.connect.mock.calls.some(([target]) => target === context.panners[index]));
@@ -96,11 +111,23 @@ describe('PlaybackEngineService', () => {
   let store: StudioStore;
   let engine: PlaybackEngineService;
 
+  let stretches: FakeStretch[];
+  let stretchFactory: ReturnType<typeof vi.fn>;
+
   beforeEach(() => {
     vi.useFakeTimers();
     context = fakeContext();
+    stretches = [];
+    stretchFactory = vi.fn(async () => {
+      const node = fakeStretch();
+      stretches.push(node);
+      return node;
+    });
     TestBed.configureTestingModule({
-      providers: [{ provide: AudioContextService, useValue: { getOrCreate: () => context } }],
+      providers: [
+        { provide: AudioContextService, useValue: { getOrCreate: () => context } },
+        { provide: STRETCH_FACTORY, useValue: stretchFactory },
+      ],
     });
     store = TestBed.inject(StudioStore);
     engine = TestBed.inject(PlaybackEngineService);
@@ -471,6 +498,142 @@ describe('PlaybackEngineService', () => {
       expect(context.sources[0].loop).toBe(false);
       playFor(10);
       expect(engine.position()).toBeCloseTo(35);
+    });
+  });
+
+  describe('vitesse et tonalité (A5)', () => {
+    /** Départ commun des lecteurs Signalsmith : leur retard (0,12 s) dépasse START_DELAY. */
+    const when = 10 + 0.12;
+    const flush = async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+
+    it('à 100 % et sans transposition, les sources natives suffisent', async () => {
+      await engine.play();
+      expect(stretchFactory).not.toHaveBeenCalled();
+      expect(context.sources).toHaveLength(2);
+    });
+
+    it('à 80 %, chaque piste est jouée par un lecteur Signalsmith synchronisé', async () => {
+      store.setPlaybackRate(0.8);
+      await engine.seek(20);
+      await engine.play();
+      expect(context.sources).toHaveLength(0);
+      expect(stretches).toHaveLength(2);
+      for (const node of stretches) {
+        expect(node.schedule).toHaveBeenCalledWith({
+          active: true,
+          output: when,
+          outputTime: when,
+          input: 20,
+          rate: 0.8,
+          semitones: 0,
+          loopStart: 0,
+          loopEnd: 0,
+        });
+      }
+    });
+
+    it('branche le lecteur sur le canal de la piste et lui confie ses échantillons', async () => {
+      const left = new Float32Array([0.1, 0.2]);
+      const right = new Float32Array([0.3, 0.4]);
+      store.clear();
+      store.addTrack({
+        id: 'stéréo',
+        name: 'stéréo',
+        kind: 'stem',
+        buffer: { duration: 100, numberOfChannels: 2, getChannelData: (i: number) => [left, right][i] } as unknown as AudioBuffer,
+      });
+      TestBed.tick();
+      store.setSemitones(-2);
+      await engine.play();
+      expect(stretches[0].addBuffers).toHaveBeenCalledWith([left, right]);
+      const input = stretches[0].connect.mock.calls[0][0];
+      expect(context.gains).toContain(input);
+    });
+
+    it('la position avance à la vitesse choisie', async () => {
+      store.setPlaybackRate(0.5);
+      await engine.play();
+      context.currentTime = when + 10;
+      vi.advanceTimersByTime(50);
+      expect(engine.position()).toBeCloseTo(5);
+    });
+
+    it('change vitesse et tonalité en direct, sans recréer les lecteurs', async () => {
+      store.setPlaybackRate(0.8);
+      await engine.play();
+      context.currentTime = when + 10;
+      store.setPlaybackRate(0.6);
+      store.setSemitones(3);
+      TestBed.tick();
+      expect(stretchFactory).toHaveBeenCalledTimes(2);
+      expect(stretches[0].schedule).toHaveBeenLastCalledWith({ output: when + 10, rate: 0.6, semitones: 3 });
+      context.currentTime = when + 20;
+      vi.advanceTimersByTime(50);
+      expect(engine.position()).toBeCloseTo(8 + 6);
+    });
+
+    it('revenir à 100 % repasse sur les sources natives, à la même position', async () => {
+      store.setPlaybackRate(0.5);
+      await engine.play();
+      context.currentTime = when + 4;
+      store.setPlaybackRate(1);
+      TestBed.tick();
+      await flush();
+      expect(stretches[0].stop).toHaveBeenCalled();
+      expect(context.sources).toHaveLength(2);
+      expect(context.sources[0].start).toHaveBeenCalledWith(expect.any(Number), expect.closeTo(2));
+    });
+
+    it('garde ses lecteurs d’un déplacement à l’autre', async () => {
+      store.setSemitones(1);
+      await engine.play();
+      await engine.seek(40);
+      engine.pause();
+      await engine.play();
+      expect(stretchFactory).toHaveBeenCalledTimes(2);
+      expect(stretches[0].addBuffers).toHaveBeenCalledTimes(1);
+    });
+
+    it('transmet la boucle A–B aux lecteurs', async () => {
+      store.setPlaybackRate(0.75);
+      store.setLoop(10, 20, 100);
+      await engine.play();
+      expect(stretches[0].schedule).toHaveBeenCalledWith(expect.objectContaining({ loopStart: 10, loopEnd: 20 }));
+      context.currentTime = when + 30 / 0.75;
+      vi.advanceTimersByTime(50);
+      expect(engine.position()).toBeCloseTo(10);
+    });
+
+    it('indique la préparation pendant le premier chargement', async () => {
+      // Un chargement par piste : on les retient tous pour les terminer ensemble.
+      const pending: (() => void)[] = [];
+      stretchFactory.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            pending.push(() => resolve(fakeStretch()));
+          }),
+      );
+      store.setPlaybackRate(0.9);
+      const playing = engine.play();
+      await flush();
+      expect(engine.preparing()).toBe(true);
+      expect(pending).toHaveLength(2);
+      pending.forEach((release) => release());
+      await playing;
+      expect(engine.preparing()).toBe(false);
+    });
+
+    it('signale un échec de chargement et réessaie la fois suivante', async () => {
+      stretchFactory.mockRejectedValueOnce(new Error('AudioWorklet indisponible'));
+      store.setPlaybackRate(0.9);
+      await engine.play();
+      expect(engine.error()).toBe('AudioWorklet indisponible');
+      expect(engine.isPlaying()).toBe(false);
+      await flush();
+      await engine.play();
+      expect(engine.isPlaying()).toBe(true);
     });
   });
 });

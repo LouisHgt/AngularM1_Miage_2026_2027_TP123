@@ -233,4 +233,23 @@ describe('StudioPageComponent', () => {
       expect(component.studio.mixer().loop).toBeNull();
     });
   });
+
+  describe('vitesse et tonalité (A5)', () => {
+    it('les boutons Vitesse et Tonalité règlent le store', async () => {
+      audio.mockReturnValue(of(new Blob(['audio'], { type: 'audio/mpeg' })));
+      fixture = TestBed.createComponent(StudioPageComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const element = fixture.nativeElement as HTMLElement;
+      const rate = element.querySelector('[aria-label="Vitesse de lecture"]') as HTMLElement;
+      const pitch = element.querySelector('[aria-label="Transposition"]') as HTMLElement;
+      rate.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+      pitch.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+      expect(component.studio.mixer()).toMatchObject({ playbackRate: 0.95, semitones: 1 });
+      fixture.detectChanges();
+      expect(rate.getAttribute('aria-valuetext')).toBe('95 %');
+      expect(pitch.getAttribute('aria-valuetext')).toBe('+1 demi-ton');
+    });
+  });
 });

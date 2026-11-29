@@ -593,3 +593,85 @@ boucle, sans coupure ni décalage entre les pistes.
   Les stems ont tous la même durée que l'original, donc le cas ne se présente pas encore.
 - On ne peut pas encore attraper un bord A ou B à la souris pour l'ajuster ; on
   redessine la région ou on utilise les boutons A et B.
+
+## Mission A5 — Vitesse et tonalité
+
+### Objectif
+
+Ralentir ou accélérer le morceau sans changer sa hauteur, et le transposer sans
+changer sa vitesse, pour travailler un passage difficile ou jouer dans une autre tonalité.
+
+### Fonctionnalités réalisées
+
+- Bouton rotatif **Vitesse** (50 à 150 %, par pas de 5 %) et bouton **Tonalité**
+  (−12 à +12 demi-tons) dans la barre de transport. Un double-clic revient à 100 % / 0.
+- Les deux réglages s'appliquent **pendant la lecture**, sans coupure, et fonctionnent
+  avec la boucle A–B, le mute/solo, le volume, la balance et les effets.
+- Au premier changement, le message « Préparation de la vitesse et de la tonalité… »
+  s'affiche pendant le chargement (0,4 s mesurées).
+
+### Choix techniques
+
+- **Pourquoi pas `playbackRate`** : changer la vitesse d'une `AudioBufferSourceNode`
+  lit les échantillons plus vite, ce qui monte aussi la hauteur (effet « disque
+  accéléré »). Un *time-stretch* découpe le son en courts blocs qu'il recolle avec un
+  autre espacement ; le *pitch-shift* change la hauteur de chaque bloc. Les deux
+  deviennent indépendants.
+- **Signalsmith Stretch** (`signalsmith-stretch` 1.3.2, licence MIT) : un
+  `AudioWorkletNode` qui exécute la bibliothèque C++ compilée en WASM. Il garde sa
+  propre copie des échantillons (`addBuffers`) et les joue lui-même ; on programme ses
+  changements avec `schedule({ output, input, rate, semitones, loopStart, loopEnd })`.
+- **Deux modes de lecture** dans `PlaybackEngineService` :
+  - à 100 % sans transposition : les `AudioBufferSourceNode` natives (A1–A4), exactes
+    et sans coût ;
+  - sinon : un lecteur Signalsmith par piste, branché à l'entrée du même canal
+    (effets, volume, balance).
+  Changer de mode pendant la lecture relance les pistes à la même position. Changer
+  la vitesse ou la tonalité en mode Signalsmith reprogramme les lecteurs en direct,
+  sans les recréer.
+- **Synchronisation** : tous les lecteurs reçoivent le même instant `output`, la même
+  position `input` et la même vitesse. Le départ est programmé au moins au retard
+  annoncé par `latency()` (0,12 s), pour que la bibliothèque compense son retard.
+- **Piège trouvé dans le code de la bibliothèque** : `schedule()` remplace les
+  changements programmés à partir de « maintenant », pas à partir de `output`. Un
+  redémarrage effaçait donc l'arrêt de la lecture précédente, et l'ancienne position
+  continuait ~0,1 s. Le départ passe aussi `outputTime: when`.
+- **Boucle** : transmise aux lecteurs (`loopStart`/`loopEnd`). Comme Signalsmith
+  boucle aussi quand on part après B, la boucle n'est transmise que si la lecture
+  part avant B, comme en A4.
+- **Position** : `départ + temps écoulé × vitesse`, puis la règle de la boucle.
+- **Chargement à la demande** : `import('signalsmith-stretch')` dans un jeton
+  d'injection `STRETCH_FACTORY`. Le WASM est dans un chunk séparé (99 Ko, 38 Ko
+  compressés), chargé au premier réglage. Les tests fournissent une fausse fabrique.
+  La bibliothèque n'a pas de types : déclaration minimale dans
+  `shared/audio/signalsmith-stretch.d.ts`.
+- Un lecteur par piste, créé une fois puis réutilisé : seuls les changements de
+  position sont reprogrammés. Une piste remplacée (même identifiant, nouveau son)
+  recharge ses échantillons.
+
+### Tests et vérifications
+
+- Nouveaux tests :
+  - `playback-engine.service.spec.ts` (+10) : sources natives à 100 % ; lecteurs
+    Signalsmith programmés au même instant, avec `outputTime` ; échantillons transmis
+    et branchement sur le canal ; position à la bonne vitesse ; changement en direct
+    sans recréer ; retour au natif à la même position ; lecteurs gardés d'un
+    déplacement à l'autre ; boucle transmise ; indicateur de préparation ; échec de
+    chargement puis nouvel essai ;
+  - `studio.store.spec.ts` (+1), `mixer-format.spec.ts` (+2), `studio-page.spec.ts` (+1).
+- `npm test` : 214 tests passent dans 24 fichiers. `npm run build` passe.
+- Navigateur, sur les 5 pistes, avec la vraie bibliothèque :
+  - à 80 % et +2 demi-tons : 5 lecteurs Signalsmith et aucune source native ; niveau
+    de sortie mesuré par un `AnalyserNode` (RMS 0,10, donc du son) ; position mesurée
+    à 0,804 s par seconde ; position interne du worklet cohérente (22,79 s contre 22,73 s) ;
+  - passage à 120 % en direct : mêmes 5 lecteurs, vitesse mesurée 1,2 ;
+  - retour à 100 % / 0 : 5 sources natives, vitesse mesurée 0,993 ;
+  - boucle 28,9 → 39,6 s à 80 % : la position passe de 39,54 à 29,24 s.
+
+### Limites
+
+- Chaque lecteur garde une copie des échantillons de sa piste : la mémoire utilisée
+  double quand la vitesse ou la tonalité est modifiée.
+- Le time-stretch a un léger « grain » aux vitesses extrêmes ; c'est attendu.
+- Le passage entre le mode natif et Signalsmith relance la lecture : on entend une
+  courte reprise (~0,1 s) au moment du changement.

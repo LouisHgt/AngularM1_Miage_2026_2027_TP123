@@ -597,3 +597,73 @@ Mission A4 : boucle A/B dessinée sur la forme d'onde, lecture en boucle sans co
 - Comment calculer la position en boucle (modulo) à partir de l'horloge audio.
 - Pourquoi on peut modifier la boucle d'une source en cours, mais pas la redémarrer.
 - Comment le composant distingue un clic d'un glissement.
+
+
+# Rapport d'usage de l'IA - TP6 : vitesse et tonalité (A5)
+
+## Outil et modèle
+
+Claude Code (application de bureau), modèle Claude Opus 5.5.
+
+## Objectif
+
+Mission A5 : régler la vitesse et la tonalité séparément, avec `signalsmith-stretch`.
+
+## Prompt principal
+
+« Oui, lance A5 ».
+
+## Plan proposé par l'agent
+
+1. Lire le README et le code de `signalsmith-stretch` avant d'écrire quoi que ce soit.
+2. Garder les sources natives à 100 % / 0, et passer à un lecteur Signalsmith par
+   piste dès qu'un réglage change.
+3. Charger la bibliothèque à la demande, derrière un jeton d'injection remplaçable dans les tests.
+4. Ajouter les boutons au transport, écrire les tests, puis mesurer dans le navigateur.
+
+## Vérifications réalisées par l'agent
+
+- Lecture du code de la bibliothèque :
+  - le worklet se charge depuis une URL Blob, avec le WASM intégré ;
+  - un départ après B boucle quand même ;
+  - `schedule()` remplace ce qui est programmé à partir de « maintenant » ; le
+    départ passe donc aussi `outputTime`.
+- `npm test` : 214 tests passent. `npm run build` passe ; Signalsmith est dans un chunk séparé.
+- Navigateur : mesure du niveau de sortie, de la vitesse réelle de la position et de
+  la position interne du worklet, changements en direct, retour au mode natif,
+  boucle combinée à la vitesse.
+- Erreur corrigée : un test ne terminait qu'un chargement sur deux (un par piste) et restait bloqué.
+
+## Vérifications réalisées par le binôme
+
+- À faire : écoute à 70 % et à ±2 demi-tons pour juger la qualité, y compris sur les stems.
+
+## Erreurs ou propositions rejetées
+
+| Proposition | Décision et raison |
+|---|---|
+| `playbackRate` seul | écartée : la hauteur change avec la vitesse |
+| Toujours passer par Signalsmith | écartée : mémoire doublée et calcul permanent même sans réglage ; le natif reste exact à 100 % |
+| Transposer sur le bus maître | écartée : la vitesse doit être appliquée à la lecture des échantillons, pas à un flux déjà lu |
+| Importer la bibliothèque directement | écartée : 99 Ko chargés pour tout le monde ; l'import dynamique ne la charge qu'au premier réglage |
+
+## Fichiers modifiés ou créés
+
+| Fichier | Rôle |
+|---|---|
+| `frontend-starter/package.json`, `package-lock.json` | dépendance `signalsmith-stretch` 1.3.2 (version exacte) |
+| `src/app/shared/audio/stretch.ts` | interface du lecteur, `STRETCH_FACTORY`, bornes |
+| `src/app/shared/audio/signalsmith-stretch.d.ts` | types de la bibliothèque |
+| `src/app/shared/services/playback-engine.service.ts` | mode Signalsmith, changements en direct, position selon la vitesse |
+| `src/app/shared/models/mixer-state.model.ts`, `services/studio.store.ts` | `playbackRate` et `semitones` |
+| `src/app/shared/utils/mixer-format.ts` | affichage « 80 % », « +2 demi-tons » |
+| `src/app/components/studio-page/*` | boutons Vitesse et Tonalité, message de préparation |
+| fichiers `*.spec.ts` | tests |
+
+## Ce que chaque membre sait expliquer sans l'agent
+
+- Pourquoi `playbackRate` change la hauteur, et ce que fait un time-stretch.
+- Pourquoi Signalsmith tourne dans un `AudioWorklet` (et en WASM).
+- Comment les lecteurs restent synchronisés (même `output`, même `input`, même vitesse).
+- Pourquoi on garde les sources natives à 100 %.
+- Comment la position se calcule quand la vitesse n'est pas 1.

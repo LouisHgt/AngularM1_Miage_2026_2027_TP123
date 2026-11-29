@@ -74,6 +74,16 @@ progress {
   border: 1px solid #9fb8b1;
 }
 
+.pitch-controls {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.preparing {
+  margin: -0.5rem 0 1rem;
+  color: #3f5a53;
+}
+
 .transport-time {
   margin-left: auto;
   font-variant-numeric: tabular-nums;

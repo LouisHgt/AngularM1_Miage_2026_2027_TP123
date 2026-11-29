@@ -13,7 +13,7 @@ import { EffectsPanelComponent } from '../effects-panel/effects-panel';
 import { KnobComponent } from '../knob/knob';
 import { WaveformComponent } from '../waveform/waveform';
 import { trackPan, trackVolume } from '../../shared/models/mixer-state.model';
-import { formatPan, formatVolume } from '../../shared/utils/mixer-format';
+import { formatPan, formatRate, formatSemitones, formatVolume } from '../../shared/utils/mixer-format';
 
 @Component({
   imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent],
@@ -147,6 +147,8 @@ export class StudioPageComponent {
 
   readonly formatVolume = formatVolume;
   readonly formatPan = formatPan;
+  readonly formatRate = formatRate;
+  readonly formatSemitones = formatSemitones;
 
   /** Espace lance ou met en pause, sauf dans un champ ou sur un bouton (qui gèrent déjà Espace). */
   onSpace(event: Event): void {

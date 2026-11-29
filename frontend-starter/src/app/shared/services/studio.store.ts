@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import * as chain from '../audio/effect-chain';
+import { MAX_RATE, MAX_SEMITONES, MIN_RATE } from '../audio/stretch';
 import { EffectState, EffectType } from '../models/audio-effect.model';
 import { MAX_VOLUME, MixerState } from '../models/mixer-state.model';
 import { LoopRegion, normalizeLoop, setLoopPoint } from '../utils/loop-region';
@@ -17,6 +18,8 @@ const INITIAL_MIXER_STATE: MixerState = {
   trackPans: {},
   loop: null,
   loopEnabled: false,
+  playbackRate: 1,
+  semitones: 0,
 };
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
@@ -85,6 +88,16 @@ export class StudioStore {
 
   setMasterVolume(volume: number): void {
     this.mixer.update((state) => ({ ...state, masterVolume: clamp(volume, 0, MAX_VOLUME) }));
+  }
+
+  /** Vitesse de lecture, au centième près, entre 50 % et 150 %. */
+  setPlaybackRate(rate: number): void {
+    this.updateMixer({ playbackRate: Math.round(clamp(rate, MIN_RATE, MAX_RATE) * 100) / 100 });
+  }
+
+  /** Transposition en demi-tons entiers, entre -12 et +12. */
+  setSemitones(semitones: number): void {
+    this.updateMixer({ semitones: Math.round(clamp(semitones, -MAX_SEMITONES, MAX_SEMITONES)) });
   }
 
   /** Définit la boucle entre deux points (glissement sur la forme d'onde) et l'active. */
