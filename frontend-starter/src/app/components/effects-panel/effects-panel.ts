@@ -31,6 +31,17 @@ export class EffectsPanelComponent {
     return EFFECT_DEFINITIONS[effect.type];
   }
 
+  /**
+   * Nom de l'effet dans les libellés accessibles : « Reverb », ou « Reverb 2 » si
+   * la chaîne contient plusieurs effets du même type (sinon deux boutons
+   * « Retirer Reverb » seraient impossibles à distinguer).
+   */
+  effectName(effect: EffectState): string {
+    const label = this.definition(effect).label;
+    const sameType = this.chain().filter((item) => item.type === effect.type);
+    return sameType.length > 1 ? `${label} ${sameType.indexOf(effect) + 1}` : label;
+  }
+
   formatter(spec: EffectParamSpec): (value: number) => string {
     return (value) => formatParam(spec.unit, value);
   }

@@ -69,6 +69,9 @@
         @if (engine.error()) {
           <span class="error" role="alert">{{ engine.error() }}</span>
         }
+        @if (loopNotice()) {
+          <span class="loop-notice" role="status">{{ loopNotice() }}</span>
+        }
       </div>
     }
 
@@ -99,7 +102,7 @@
         </button>
         @if (studio.mixer().loop; as loop) {
           <span class="loop-range">{{ formatLoopTime(loop.start) }} → {{ formatLoopTime(loop.end) }}</span>
-          <button type="button" class="loop-clear" (click)="studio.clearLoop()" aria-label="Effacer la boucle">✕</button>
+          <button type="button" class="loop-clear" (click)="clearLoop()" aria-label="Effacer la boucle">✕</button>
         }
       </div>
       <div class="pitch-controls" role="group" aria-label="Vitesse et tonalité">
@@ -224,7 +227,7 @@
               [loop]="studio.mixer().loop"
               [loopEnabled]="studio.mixer().loopEnabled"
               (seek)="seekTo($event)"
-              (loopSelect)="studio.setLoop($event.a, $event.b, engine.duration())"
+              (loopSelect)="selectLoop($event.a, $event.b)"
             />
           </li>
         }

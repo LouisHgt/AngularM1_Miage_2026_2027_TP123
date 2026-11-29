@@ -97,6 +97,8 @@ export class PlaybackEngineService {
   private channels = new Map<string, Channel>();
   /** Vrai si le studio contenait déjà des stems au dernier changement de pistes. */
   private hadStems = false;
+  /** Originaux coupés automatiquement à l'arrivée des stems, à réactiver s'ils disparaissent. */
+  private autoMutedOriginals: string[] = [];
   private playingTracks: StudioTrack[] = [];
   private master: GainNode | null = null;
   /** Instant (horloge du contexte) où la lecture était à `startOffset`. */
@@ -482,13 +484,23 @@ export class PlaybackEngineService {
    * Les stems additionnés redonnent le morceau : jouer aussi l'original doublerait
    * le son. À l'arrivée des premiers stems, l'original est donc coupé (mute) ;
    * il peut être réactivé ensuite (boutons M/S de la mission A2).
+   *
+   * Si les stems disparaissent (brouillon supprimé), l'original est réactivé :
+   * sinon plus aucune piste ne serait audible.
    */
   private muteOriginalWhenStemsArrive(tracks: StudioTrack[]): void {
     const hasStems = tracks.some((track) => track.kind === 'stem');
+    const muted = this.studio.mixer().mutedTrackIds;
     if (hasStems && !this.hadStems) {
-      const originals = tracks.filter((track) => track.kind === 'original').map((track) => track.id);
-      const muted = this.studio.mixer().mutedTrackIds;
-      this.studio.updateMixer({ mutedTrackIds: [...new Set([...muted, ...originals])] });
+      const originals = tracks
+        .filter((track) => track.kind === 'original' && !muted.includes(track.id))
+        .map((track) => track.id);
+      this.autoMutedOriginals = originals;
+      this.studio.updateMixer({ mutedTrackIds: [...muted, ...originals] });
+    } else if (!hasStems && this.hadStems) {
+      const toRestore = this.autoMutedOriginals;
+      this.autoMutedOriginals = [];
+      this.studio.updateMixer({ mutedTrackIds: muted.filter((id) => !toRestore.includes(id)) });
     }
     this.hadStems = hasStems;
   }

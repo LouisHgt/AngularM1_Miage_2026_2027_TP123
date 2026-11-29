@@ -16,7 +16,7 @@
               type="button"
               class="power"
               [attr.aria-pressed]="!effect.bypass"
-              [attr.aria-label]="'Activer ' + definition(effect).label"
+              [attr.aria-label]="'Activer ' + effectName(effect)"
               (click)="toggleBypass(effect)"
             >
               {{ effect.bypass ? 'Inactif' : 'Actif' }}
@@ -25,7 +25,7 @@
               <button
                 type="button"
                 [disabled]="!canMove(index, -1)"
-                [attr.aria-label]="'Monter ' + definition(effect).label"
+                [attr.aria-label]="'Monter ' + effectName(effect)"
                 (click)="move(effect, -1)"
               >
                 ↑
@@ -33,20 +33,20 @@
               <button
                 type="button"
                 [disabled]="!canMove(index, 1)"
-                [attr.aria-label]="'Descendre ' + definition(effect).label"
+                [attr.aria-label]="'Descendre ' + effectName(effect)"
                 (click)="move(effect, 1)"
               >
                 ↓
               </button>
             }
-            <button type="button" (click)="reset(effect)" [attr.aria-label]="'Réinitialiser ' + definition(effect).label">
+            <button type="button" (click)="reset(effect)" [attr.aria-label]="'Réinitialiser ' + effectName(effect)">
               ↺
             </button>
             @if (effect.type !== 'eq') {
               <button
                 type="button"
                 class="remove"
-                [attr.aria-label]="'Retirer ' + definition(effect).label"
+                [attr.aria-label]="'Retirer ' + effectName(effect)"
                 (click)="remove(effect)"
               >
                 ✕
@@ -62,7 +62,7 @@
             @for (spec of definition(effect).params; track spec.key) {
               <app-knob
                 [label]="spec.label"
-                [ariaLabel]="definition(effect).label + ' : ' + spec.label"
+                [ariaLabel]="effectName(effect) + ' : ' + spec.label"
                 [value]="effect.params[spec.key]"
                 (valueChange)="setParam(effect, spec.key, $event)"
                 [min]="spec.min"

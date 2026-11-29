@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, from, of, switchMap, take } from 'rxjs';
 import { AudioContextService } from '../../shared/services/audio-context.service';
@@ -9,11 +10,13 @@ import { StudioStore } from '../../shared/services/studio.store';
 import { TrackService } from '../../shared/services/track.service';
 import { apiErrorMessage } from '../../shared/utils/api-error';
 import { StudioTrack } from '../../shared/models/studio-track.model';
+import { ConfirmDialogComponent, ConfirmDialogData } from '../confirm-dialog/confirm-dialog';
 import { EffectsPanelComponent } from '../effects-panel/effects-panel';
 import { KnobComponent } from '../knob/knob';
 import { WaveformComponent } from '../waveform/waveform';
 import { trackPan, trackVolume } from '../../shared/models/mixer-state.model';
 import { formatPan, formatRate, formatSemitones, formatVolume } from '../../shared/utils/mixer-format';
+import { MIN_LOOP_LENGTH } from '../../shared/utils/loop-region';
 
 @Component({
   imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent],
@@ -28,6 +31,7 @@ export class StudioPageComponent {
   readonly stemSeparation = inject(StemSeparationService);
   readonly engine = inject(PlaybackEngineService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dialog = inject(MatDialog);
 
   readonly studio = inject(StudioStore);
   readonly loading = signal(true);
@@ -135,7 +139,8 @@ export class StudioPageComponent {
       !!separation.draftNotice() ||
       !!separation.draftError() ||
       this.engine.preparing() ||
-      !!this.engine.error()
+      !!this.engine.error() ||
+      !!this.loopNotice()
     );
   }
 
@@ -159,9 +164,28 @@ export class StudioPageComponent {
     });
   }
 
+  /** Explique pourquoi la boucle n'a pas changé (A et B trop proches). */
+  readonly loopNotice = signal('');
+
   /** Place A ou B de la boucle sur la position de lecture. */
   setLoopPoint(point: 'start' | 'end'): void {
-    this.studio.setLoopPoint(point, this.engine.position(), this.engine.duration());
+    const applied = this.studio.setLoopPoint(point, this.engine.position(), this.engine.duration());
+    this.loopNotice.set(
+      applied
+        ? ''
+        : `Boucle trop courte : déplace la lecture d’au moins ${MIN_LOOP_LENGTH.toLocaleString('fr-FR')} s avant de placer ${point === 'start' ? 'A' : 'B'}.`,
+    );
+  }
+
+  /** Boucle dessinée en glissant sur une forme d'onde. */
+  selectLoop(a: number, b: number): void {
+    const applied = this.studio.setLoop(a, b, this.engine.duration());
+    this.loopNotice.set(applied ? '' : 'Boucle trop courte : glisse un peu plus loin sur la forme d’onde.');
+  }
+
+  clearLoop(): void {
+    this.studio.clearLoop();
+    this.loopNotice.set('');
   }
 
   /** Piste dont la chaîne d'effets est ouverte. */
@@ -228,11 +252,33 @@ export class StudioPageComponent {
     return `Brouillon enregistré dans ce navigateur (mode ${mode}, ${new Date(draft.savedAt).toLocaleString('fr-FR')}).`;
   }
 
+  /**
+   * Le brouillon peut représenter plusieurs minutes de calcul (mode Qualité) :
+   * on demande confirmation, comme pour la suppression d'une piste.
+   */
   deleteDraft(): void {
     const original = this.studio.tracks().find((track) => track.kind === 'original');
-    if (original) {
-      void this.stemSeparation.deleteDraft(original.id);
+    if (!original) {
+      return;
     }
+    const data: ConfirmDialogData = {
+      title: 'Supprimer le brouillon',
+      message:
+        'Les quatre stems seront retirés du studio et effacés de ce navigateur. Il faudra relancer la séparation pour les retrouver.',
+      confirmLabel: 'Supprimer',
+      danger: true,
+    };
+    this.dialog
+      .open<ConfirmDialogComponent, ConfirmDialogData, boolean>(ConfirmDialogComponent, { data })
+      .afterClosed()
+      .subscribe({
+        next: (confirmed) => {
+          if (confirmed) {
+            void this.stemSeparation.deleteDraft(original.id);
+          }
+        },
+        error: () => console.error('[StudioPage] Dialogue de confirmation interrompu'),
+      });
   }
 
   formatTime(seconds: number): string {

@@ -68,4 +68,18 @@ describe('EffectsPanelComponent', () => {
     knob.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
     expect(store.trackEffects('voix')[1].params['resonance']).toBe(1.1);
   });
+
+  it('numérote les effets en double dans leurs noms accessibles', async () => {
+    store.addEffect('voix', 'reverb');
+    store.addEffect('voix', 'filter');
+    store.addEffect('voix', 'reverb');
+    await render();
+    expect(button('Retirer Reverb 1')).not.toBeNull();
+    expect(button('Retirer Reverb 2')).not.toBeNull();
+    expect(button('Retirer Filtre')).not.toBeNull();
+    expect(element().querySelector('[aria-label="Reverb 2 : Mélange"]')).not.toBeNull();
+    button('Retirer Reverb 1').click();
+    await render();
+    expect(button('Retirer Reverb')).not.toBeNull();
+  });
 });

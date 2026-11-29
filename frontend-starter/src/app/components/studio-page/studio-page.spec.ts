@@ -1,9 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
+import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { AudioContextService } from '../../shared/services/audio-context.service';
 import { PlaybackEngineService } from '../../shared/services/playback-engine.service';
+import { StemSeparationService } from '../../shared/services/stem-separation.service';
 import { StudioStore } from '../../shared/services/studio.store';
 import { TrackService } from '../../shared/services/track.service';
 import { StudioPageComponent } from './studio-page';
@@ -291,6 +293,55 @@ describe('StudioPageComponent', () => {
     it('sans piste choisie, une ligne explique comment ouvrir les effets', async () => {
       await openStudio();
       expect((fixture.nativeElement as HTMLElement).querySelector('.fx-hint')?.textContent).toContain('FX');
+    });
+  });
+
+  describe('corrections de l’audit', () => {
+    async function openStudio() {
+      audio.mockReturnValue(of(new Blob(['audio'], { type: 'audio/mpeg' })));
+      fixture = TestBed.createComponent(StudioPageComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+    const element = () => fixture.nativeElement as HTMLElement;
+
+    it('A et B au même endroit : un message explique pourquoi la boucle ne change pas', async () => {
+      await openStudio();
+      component.studio.updateMixer({ position: 10 });
+      component.setLoopPoint('start');
+      component.setLoopPoint('end');
+      fixture.detectChanges();
+      expect(element().querySelector('.loop-notice')?.textContent).toContain('Boucle trop courte');
+      component.studio.updateMixer({ position: 15 });
+      component.setLoopPoint('end');
+      fixture.detectChanges();
+      expect(element().querySelector('.loop-notice')).toBeNull();
+      expect(component.studio.mixer().loop).toEqual({ start: 10, end: 15 });
+    });
+
+    it('un glissement trop court affiche aussi le message', async () => {
+      await openStudio();
+      component.selectLoop(5, 5.02);
+      expect(component.loopNotice()).toContain('Boucle trop courte');
+      component.selectLoop(5, 9);
+      expect(component.loopNotice()).toBe('');
+    });
+
+    it('Supprimer le brouillon demande confirmation et ne supprime rien si on annule', async () => {
+      await openStudio();
+      const deleteDraft = vi.spyOn(TestBed.inject(StemSeparationService), 'deleteDraft').mockResolvedValue();
+      const open = vi
+        .spyOn(TestBed.inject(MatDialog), 'open')
+        .mockReturnValueOnce({ afterClosed: () => of(false) } as never)
+        .mockReturnValueOnce({ afterClosed: () => of(true) } as never);
+
+      component.deleteDraft();
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(deleteDraft).not.toHaveBeenCalled();
+
+      component.deleteDraft();
+      expect(deleteDraft).toHaveBeenCalledWith('track-1');
     });
   });
 });
