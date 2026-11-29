@@ -296,3 +296,89 @@ L’assistant a été utilisé pour :
 
 Les décisions retenues et les limites techniques ont été conservées dans
 `RAPPORT_IA_MODELE.md`.
+
+## Mission A1 — Moteur de lecture et transport
+
+### Objectif
+
+Lire toutes les pistes du studio en même temps (original, stems, plus tard les
+prises), avec Lecture, Pause, Stop, l'affichage de la position, et une forme
+d'onde cliquable pour se déplacer dans le morceau.
+
+### Fonctionnalités réalisées
+
+- Barre de transport : Lecture/Pause, Stop, temps écoulé et durée totale.
+- Une forme d'onde par piste, sur la même échelle de temps, avec une tête de lecture.
+- Clic sur une forme d'onde : la lecture se déplace à cet endroit, qu'elle soit en cours ou en pause.
+- Clavier : Espace lance ou met en pause (sauf dans un champ ou sur un bouton) ;
+  sur une forme d'onde, flèches ±5 s, Début et Fin.
+- Une piste ajoutée pendant la lecture (stems de B1, prises de B5) démarre
+  aussitôt, synchronisée avec les autres.
+- Fin du morceau : arrêt et retour au début.
+- L'écoute d'une seule piste (bouton « Seule », service de B1) et la lecture
+  complète s'excluent : lancer l'une coupe l'autre.
+- Quand les stems arrivent (séparation ou brouillon rechargé), la piste
+  originale est **coupée** automatiquement : les quatre stems additionnés redonnent
+  déjà le morceau, et jouer aussi l'original doublait le son. Elle est grisée avec
+  un badge « Coupée ».
+
+### Choix techniques
+
+- `PlaybackEngineService` (`shared/services`) : une `AudioBufferSourceNode` par
+  piste, toutes démarrées avec `start(when, offset)` au **même instant `when`** de
+  l'horloge de l'`AudioContext` (50 ms dans le futur). C'est ce qui garantit la
+  synchronisation, au sample près.
+- Une source ne peut démarrer qu'une fois : pause, déplacement et changement de
+  pistes arrêtent les sources et en recréent de nouvelles à la bonne position.
+- La position est calculée depuis `context.currentTime`, pas en comptant des
+  intervalles de minuteur. Le minuteur (50 ms) sert seulement à rafraîchir l'affichage.
+- L'état du transport (`isPlaying`, `position`) est rangé dans
+  `StudioStore.mixer`, le point de contact prévu entre A et B. Ajout de
+  `StudioStore.updateMixer()`.
+- Chaque source passe par **son propre `GainNode`**, puis par un `GainNode`
+  maître commun. Une piste coupée a un gain de 0 : mute et solo s'appliquent
+  pendant la lecture sans la relancer. C'est la base du volume par piste de A2.
+- `audibleTrackIds()` (`shared/utils`) : fonction pure qui calcule les pistes
+  audibles à partir de `mutedTrackIds` et `soloTrackIds` du `StudioStore`
+  (s'il y a au moins un solo, seules les pistes en solo sont audibles). Les boutons
+  M/S de A2 n'auront qu'à modifier ces listes.
+- Le mute automatique de l'original ne se fait qu'à l'arrivée des premiers stems :
+  si l'utilisateur le réactive, une prise ajoutée ensuite ne le recoupe pas.
+- Un compteur de démarrage annule un `play()` encore en attente de
+  `context.resume()` si l'utilisateur fait pause ou stop entre-temps.
+- `computePeaks()` (`shared/utils`) : fonction pure qui résume un `AudioBuffer`
+  en 1000 tranches min/max sur tous les canaux. Elle est calculée une fois par
+  piste (`computed`) et testable sans navigateur.
+- `WaveformComponent` : dessin sur `<canvas>` (`afterRenderEffect`, redessiné
+  au redimensionnement), tête de lecture en CSS. C'est un vrai contrôle
+  `role="slider"` avec `aria-valuetext`. Le composant **émet** la position
+  voulue ; c'est le moteur qui l'applique.
+
+### Tests et vérifications
+
+- 40 nouveaux tests : `playback-engine.service.spec.ts` (19, dont mute/solo),
+  `audible-tracks.spec.ts` (5), `waveform-peaks.spec.ts` (5), `waveform.spec.ts` (6),
+  `studio-page.spec.ts` (+5).
+  Ils vérifient notamment le départ commun de toutes les sources, la reprise
+  après pause, les bornes du déplacement, la fin du morceau, une piste ajoutée
+  pendant la lecture, l'annulation d'un démarrage et l'erreur Web Audio.
+- `npm test` : 115 tests passent dans 17 fichiers. `npm run build` passe.
+- Navigateur : lecture, avancement de la tête de lecture, clic au milieu de la
+  forme d'onde (1:13 sur 2:26), pause avec Espace sans défilement de la page,
+  flèche droite +5 s, Début.
+- Navigateur, après une séparation en mode Rapide : l'original est marqué
+  « Coupée », les quatre stems sont lus ensemble avec la même tête de lecture.
+
+### Limites et suites
+
+- Les boutons Mute/Solo et le volume par piste restent à faire (A2) : pour
+  l'instant, l'original coupé ne peut pas être réactivé depuis l'interface. Le
+  bouton « Seule » de B1 pourra alors être remplacé par le solo.
+- Mode Qualité dans le navigateur intégré de l'application Claude : le Worker
+  meurt sans message pendant le chargement de Demucs (la mémoire monte à 1,3 Go
+  puis retombe), et la progression reste bloquée à 5 %. Il fonctionne dans un
+  navigateur classique. Point à remonter à B1 : aucun délai maximal ne détecte un
+  Worker mort.
+- Recharger directement une URL `/studio/…` donne une page blanche :
+  `src/index.html` n'a pas de `<base href="/">`. Le problème existe depuis le
+  package de départ et n'est pas lié à A1.

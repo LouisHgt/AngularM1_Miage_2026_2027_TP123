@@ -1,0 +1,15 @@
+<div
+  class="waveform"
+  role="slider"
+  tabindex="0"
+  [attr.aria-label]="'Position de lecture, piste ' + label()"
+  aria-valuemin="0"
+  [attr.aria-valuemax]="duration()"
+  [attr.aria-valuenow]="position()"
+  [attr.aria-valuetext]="valueText()"
+  (click)="onClick($event)"
+  (keydown)="onKeydown($event)"
+>
+  <canvas #canvas aria-hidden="true"></canvas>
+  <div class="playhead" [style.left.%]="playheadPercent()"></div>
+</div>

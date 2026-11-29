@@ -3,7 +3,7 @@
   <div class="hero">
     <p class="eyebrow">STUDIO</p>
     <h1>Studio audio</h1>
-    <p>La piste est chargée et prête pour les prochaines fonctions du studio.</p>
+    <p>Toutes les pistes du projet sont jouées ensemble. Clique sur une forme d’onde pour te déplacer, Espace pour lancer ou mettre en pause.</p>
   </div>
 
   @if (loading()) {
@@ -60,15 +60,41 @@
         <p class="error" role="alert">{{ stemSeparation.draftError() }}</p>
       }
     </div>
+    <div class="card transport" role="group" aria-label="Transport">
+      <button type="button" class="transport-play" (click)="togglePlay()">
+        {{ engine.isPlaying() ? '⏸ Pause' : '▶ Lecture' }}
+      </button>
+      <button type="button" (click)="stopPlayback()">⏹ Stop</button>
+      <span class="transport-time">
+        {{ formatTime(engine.position()) }} / {{ formatTime(engine.duration()) }}
+      </span>
+    </div>
+    @if (engine.error()) {
+      <p class="error" role="alert">{{ engine.error() }}</p>
+    }
     <div class="card">
-      <h2>Pistes chargées</h2>
-      <ul>
+      <h2>Pistes</h2>
+      <ul class="track-list">
         @for (track of studio.tracks(); track track.id) {
-          <li>
-            {{ track.name }} <small>({{ track.kind }})</small>
-            <button type="button" class="preview-button" (click)="preview.toggle(track)">
-              {{ preview.playingId() === track.id ? '⏹ Stop' : '▶ Écouter' }}
-            </button>
+          <li class="track-row">
+            <div class="track-info">
+              <strong>{{ track.name }}</strong>
+              <small>({{ track.kind }})</small>
+              @if (!engine.audibleIds().has(track.id)) {
+                <span class="muted-badge" [title]="mutedReason(track)">Coupée</span>
+              }
+              <button type="button" class="preview-button" (click)="previewTrack(track)">
+                {{ preview.playingId() === track.id ? '⏹ Stop' : '▶ Seule' }}
+              </button>
+            </div>
+            <app-waveform
+              [class.muted]="!engine.audibleIds().has(track.id)"
+              [buffer]="track.buffer"
+              [label]="track.name"
+              [position]="engine.position()"
+              [duration]="engine.duration()"
+              (seek)="seekTo($event)"
+            />
             @if (preview.playingId() === track.id) {
               <div class="preview-progress">
                 <span>{{ formatTime(preview.position()) }}</span>
@@ -78,7 +104,7 @@
                   step="0.1"
                   [max]="preview.duration()"
                   [value]="preview.position()"
-                  [attr.aria-label]="'Position de lecture de ' + track.name"
+                  [attr.aria-label]="'Position de l’écoute seule de ' + track.name"
                   (change)="preview.seek($any($event.target).valueAsNumber)"
                 />
                 <span>{{ formatTime(preview.duration()) }}</span>

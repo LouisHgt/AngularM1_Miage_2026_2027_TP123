@@ -316,3 +316,77 @@ Captures à ajouter : `captures/separation-progression.png`, `captures/stems-stu
 - Pourquoi Demucs a besoin d'un chevauchement et d'un fondu.
 - Ce qu'est `std::bad_alloc` et pourquoi on désactive l'optimisation.
 - Pourquoi le format 16 bits divise la taille par deux.
+
+# Rapport d'usage de l'IA - TP4 : moteur de lecture et transport (A1)
+
+## Outil et modèle
+
+Claude Code (application de bureau), modèle Claude Opus 5.5.
+
+## Objectif
+
+Mission A1 du plan : lecture synchronisée de toutes les pistes du studio,
+Lecture/Pause/Stop, position, forme d'onde cliquable.
+
+## Prompt principal
+
+« Oui, lance A1 », après avoir demandé à l'agent de retrouver mon travail dans
+`PLAN_PROJET.md`, de lancer l'application et de placer `dev-louis` sur la
+branche B1 de Rémi (avance rapide, sans conflit).
+
+## Plan proposé par l'agent
+
+1. Lire le code existant : `StudioStore`, `AudioContextService`, et le
+   `TrackPreviewService` de B1, qui annonçait son remplacement par A1.
+2. Un service moteur dans `shared/services`, avec l'état du transport dans
+   `StudioStore.mixer`.
+3. Une fonction pure pour la forme d'onde et un composant canvas accessible.
+4. Le branchement dans la page studio, des tests, la vérification dans le navigateur.
+
+## Vérifications réalisées par l'agent
+
+- `npm test` : 115 tests passent (40 nouveaux). `npm run build` passe.
+- Dans le navigateur : lecture, avancement, clic au milieu de la forme d'onde
+  (1:13 sur 2:26), Espace, flèches, Début. Les erreurs de la console viennent
+  d'avant A1 (`<base href>` manquant).
+
+## Vérifications réalisées par le binôme
+
+- Séparation testée par Louis : l'original et les stems étaient lus ensemble
+  (son doublé). Correction demandée à l'agent : l'original est désormais coupé à
+  l'arrivée des stems.
+- À faire : écoute réelle de la synchronisation des stems.
+- À faire : comportement au clavier avec un lecteur d'écran.
+
+## Erreurs ou propositions rejetées
+
+| Proposition | Décision et raison |
+|---|---|
+| Supprimer `TrackPreviewService` (B1) dès A1 | écartée : Rémi s'en sert pour valider les stems ; il sera remplacé par le solo de A2 |
+| Mettre à jour la position avec `requestAnimationFrame` | écartée : un minuteur de 50 ms suffit, et il se teste avec les faux minuteurs de Vitest |
+| Utiliser `playbackRate` ou la boucle native dès maintenant | reporté à A4/A5 |
+
+## Fichiers modifiés ou créés
+
+| Fichier (depuis `frontend-starter/src/app`) | Rôle |
+|---|---|
+| `shared/services/playback-engine.service.ts` | moteur de lecture synchronisé |
+| `shared/services/studio.store.ts` | ajout de `updateMixer()` |
+| `shared/utils/waveform-peaks.ts` | calcul min/max de la forme d'onde |
+| `shared/utils/audible-tracks.ts` | pistes audibles selon mute/solo |
+| `components/waveform/*` | composant forme d'onde (canvas, clic, clavier) |
+| `components/studio-page/*` | barre de transport, une forme d'onde par piste, Espace |
+| fichiers `*.spec.ts` | tests |
+
+## Preuves
+
+Capture à ajouter : `captures/a1-transport.png`.
+
+## Ce que chaque membre sait expliquer sans l'agent
+
+- Pourquoi toutes les sources reçoivent le même `when` dans `start(when, offset)`.
+- Pourquoi une `AudioBufferSourceNode` est recréée à chaque reprise ou déplacement.
+- Pourquoi la position se calcule avec `context.currentTime` plutôt qu'avec un compteur.
+- Comment `computePeaks` réduit des millions d'échantillons à 1000 barres.
+- Pourquoi l'original est coupé quand les stems existent, et comment un `GainNode` à 0 coupe une piste sans arrêter la lecture.
+- Pourquoi la forme d'onde émet un événement au lieu d'appeler le moteur elle-même.

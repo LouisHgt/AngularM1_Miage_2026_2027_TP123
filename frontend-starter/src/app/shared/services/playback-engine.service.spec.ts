@@ -1,0 +1,243 @@
+import { TestBed } from '@angular/core/testing';
+import { StudioTrack } from '../models/studio-track.model';
+import { AudioContextService } from './audio-context.service';
+import { PlaybackEngineService, START_DELAY } from './playback-engine.service';
+import { StudioStore } from './studio.store';
+
+function fakeSource() {
+  return {
+    buffer: null as AudioBuffer | null,
+    onended: null as (() => void) | null,
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    start: vi.fn(),
+    stop: vi.fn(),
+  };
+}
+
+function fakeContext() {
+  const context = {
+    state: 'running',
+    currentTime: 10,
+    destination: {},
+    resume: vi.fn().mockResolvedValue(undefined),
+    sources: [] as ReturnType<typeof fakeSource>[],
+    gains: [] as { gain: { value: number }; connect: ReturnType<typeof vi.fn> }[],
+    createGain: vi.fn(() => {
+      const node = { context, gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() };
+      context.gains.push(node);
+      return node;
+    }),
+    createBufferSource: vi.fn(() => {
+      const source = fakeSource();
+      context.sources.push(source);
+      return source;
+    }),
+  };
+  return context;
+}
+
+const track = (id: string, duration = 100, kind: StudioTrack['kind'] = 'stem'): StudioTrack => ({
+  id,
+  name: id,
+  kind,
+  buffer: { duration } as AudioBuffer,
+});
+
+describe('PlaybackEngineService', () => {
+  let context: ReturnType<typeof fakeContext>;
+  let store: StudioStore;
+  let engine: PlaybackEngineService;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    context = fakeContext();
+    TestBed.configureTestingModule({
+      providers: [{ provide: AudioContextService, useValue: { getOrCreate: () => context } }],
+    });
+    store = TestBed.inject(StudioStore);
+    engine = TestBed.inject(PlaybackEngineService);
+    store.addTrack(track('voix'));
+    store.addTrack(track('batterie'));
+    TestBed.tick();
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('démarre toutes les pistes au même instant et au même offset', async () => {
+    await engine.play();
+
+    expect(context.sources).toHaveLength(2);
+    for (const source of context.sources) {
+      expect(source.start).toHaveBeenCalledWith(10 + START_DELAY, 0);
+    }
+    expect(engine.isPlaying()).toBe(true);
+    expect(store.mixer().isPlaying).toBe(true);
+  });
+
+  it('reprend un contexte suspendu (règle d’autoplay) avant de jouer', async () => {
+    context.state = 'suspended';
+    await engine.play();
+    expect(context.resume).toHaveBeenCalled();
+  });
+
+  it('calcule la position depuis l’horloge audio', async () => {
+    await engine.play();
+    context.currentTime = 10 + START_DELAY + 3;
+    vi.advanceTimersByTime(50);
+    expect(engine.position()).toBeCloseTo(3);
+  });
+
+  it('pause garde la position et la lecture reprend à cet endroit', async () => {
+    await engine.play();
+    context.currentTime = 10 + START_DELAY + 7;
+    engine.pause();
+
+    expect(engine.isPlaying()).toBe(false);
+    expect(engine.position()).toBeCloseTo(7);
+    expect(context.sources[0].stop).toHaveBeenCalled();
+
+    await engine.play();
+    expect(context.sources[2].start).toHaveBeenCalledWith(expect.any(Number), expect.closeTo(7));
+  });
+
+  it('stop arrête les sources et revient au début', async () => {
+    await engine.play();
+    context.currentTime = 30;
+    engine.stop();
+
+    expect(context.sources.every((source) => source.stop.mock.calls.length === 1)).toBe(true);
+    expect(engine.isPlaying()).toBe(false);
+    expect(engine.position()).toBe(0);
+  });
+
+  it('seek pendant la lecture relance toutes les pistes à la nouvelle position', async () => {
+    await engine.play();
+    await engine.seek(42);
+
+    expect(context.sources).toHaveLength(4);
+    expect(context.sources[2].start).toHaveBeenCalledWith(expect.any(Number), 42);
+    expect(context.sources[3].start).toHaveBeenCalledWith(expect.any(Number), 42);
+    expect(engine.isPlaying()).toBe(true);
+  });
+
+  it('seek à l’arrêt déplace seulement la position, bornée à la durée', async () => {
+    await engine.seek(500);
+    expect(engine.position()).toBe(100);
+    await engine.seek(-3);
+    expect(engine.position()).toBe(0);
+    expect(context.sources).toHaveLength(0);
+  });
+
+  it('la durée est celle de la piste la plus longue', () => {
+    store.addTrack(track('prise', 180));
+    expect(engine.duration()).toBe(180);
+  });
+
+  it('ne démarre pas une piste plus courte que la position', async () => {
+    store.addTrack(track('courte', 20));
+    TestBed.tick();
+    await engine.seek(50);
+    await engine.play();
+    expect(context.sources).toHaveLength(2);
+  });
+
+  it('s’arrête et revient au début à la fin du morceau', async () => {
+    await engine.play();
+    context.currentTime = 10 + START_DELAY + 100;
+    vi.advanceTimersByTime(50);
+    expect(engine.isPlaying()).toBe(false);
+    expect(engine.position()).toBe(0);
+  });
+
+  it('une piste ajoutée pendant la lecture (stem, prise) est jouée en synchro', async () => {
+    await engine.play();
+    context.currentTime = 10 + START_DELAY + 5;
+    store.addTrack(track('basse'));
+    TestBed.tick();
+    await Promise.resolve();
+
+    const restarted = context.sources.slice(2);
+    expect(restarted).toHaveLength(3);
+    for (const source of restarted) {
+      expect(source.start).toHaveBeenCalledWith(expect.any(Number), expect.closeTo(5));
+    }
+  });
+
+  it('vider le studio coupe le son', async () => {
+    await engine.play();
+    engine.stop();
+    store.clear();
+    TestBed.tick();
+    expect(context.sources.every((source) => source.stop.mock.calls.length > 0)).toBe(true);
+  });
+
+  it('une pause pendant la reprise du contexte annule le démarrage', async () => {
+    context.state = 'suspended';
+    const starting = engine.play();
+    engine.stop();
+    await starting;
+    expect(context.sources).toHaveLength(0);
+    expect(engine.isPlaying()).toBe(false);
+  });
+
+  it('signale une erreur de lecture', async () => {
+    context.createBufferSource = vi.fn(() => {
+      throw new Error('Web Audio indisponible');
+    });
+    await engine.play();
+    expect(engine.error()).toBe('Web Audio indisponible');
+    expect(engine.isPlaying()).toBe(false);
+  });
+
+  describe('mute et solo', () => {
+    /** Gain de la piste n (le gain 0 est le bus maître). */
+    const trackGain = (index: number) => context.gains[index + 1].gain.value;
+
+    it('chaque piste passe par son propre gain', async () => {
+      await engine.play();
+      expect(context.sources[0].connect).toHaveBeenCalledWith(context.gains[1]);
+      expect(context.sources[1].connect).toHaveBeenCalledWith(context.gains[2]);
+    });
+
+    it('une piste coupée démarre avec un gain à 0', async () => {
+      store.updateMixer({ mutedTrackIds: ['voix'] });
+      await engine.play();
+      expect(trackGain(0)).toBe(0);
+      expect(trackGain(1)).toBe(1);
+    });
+
+    it('mute et solo s’appliquent pendant la lecture sans la relancer', async () => {
+      await engine.play();
+      store.updateMixer({ soloTrackIds: ['batterie'] });
+      TestBed.tick();
+      expect(trackGain(0)).toBe(0);
+      expect(trackGain(1)).toBe(1);
+      expect(context.sources).toHaveLength(2);
+    });
+
+    it('coupe l’original quand les stems arrivent, pour ne pas doubler le son', () => {
+      store.clear();
+      store.addTrack(track('morceau', 100, 'original'));
+      TestBed.tick();
+      expect(engine.audibleIds().has('morceau')).toBe(true);
+
+      store.addTrack(track('voix'));
+      store.addTrack(track('basse'));
+      TestBed.tick();
+      expect(store.mixer().mutedTrackIds).toEqual(['morceau']);
+      expect([...engine.audibleIds()]).toEqual(['voix', 'basse']);
+    });
+
+    it('ne recoupe pas l’original si l’utilisateur l’a réactivé', () => {
+      store.clear();
+      store.addTrack(track('morceau', 100, 'original'));
+      store.addTrack(track('voix'));
+      TestBed.tick();
+      store.updateMixer({ mutedTrackIds: [] });
+      store.addTrack(track('prise', 100, 'recording'));
+      TestBed.tick();
+      expect(store.mixer().mutedTrackIds).toEqual([]);
+    });
+  });
+});
