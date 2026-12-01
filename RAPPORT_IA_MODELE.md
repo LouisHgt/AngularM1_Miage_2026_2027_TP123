@@ -1005,6 +1005,11 @@ Refaire l'interface et l'ergonomie pour que l'application ressemble à un vrai s
   image ; Rémi a fait remarquer qu'un fond qui réagit au son devrait plutôt revenir à
   son état de base sans son. Version retenue : au repos, le visuel continue de tourner,
   calme et atténué (voir REPORT.md).
+- Rémi a remarqué qu'après une vingtaine de secondes de pause, le visuel repartait d'un
+  coup. L'agent en a trouvé la cause dans le code de butterchurn : sa moyenne à long
+  terme s'éteint en silence, et sous 0,001 les niveaux sont forcés à 1. Correction : au
+  repos, les niveaux restent à zéro et la moyenne est gardée (`calmWhenSilent`).
+  Vérification par la luminosité du visuel, mesurée pendant 38 s de pause.
 - À faire : relecture par Louis, surtout du studio (A1 à A5), et essai sur sa machine
   et sur l'écran de démo ; plein écran du visuel dans Chrome.
 
