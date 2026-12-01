@@ -11,6 +11,71 @@ export interface MilkdropVisualizer {
   loadPreset(preset: MilkdropPreset, blendTime?: number): void;
   setRendererSize(width: number, height: number): void;
   render(): void;
+  /** Au repos (aucun son) : garde le visuel calme, voir `calmWhenSilent`. */
+  setResting(resting: boolean): void;
+}
+
+/** Visualiseur tel que butterchurn le crée, sans `setResting`. */
+export type ButterchurnVisualizer = Omit<MilkdropVisualizer, 'setResting'>;
+
+/** Niveaux sonores internes de butterchurn (graves, médiums, aigus). */
+export interface AudioLevelsState {
+  val: Float32Array;
+  att: Float32Array;
+  longAvg: Float32Array;
+  updateAudioLevels(fps: number, frame: number): void;
+}
+
+/** Sous ce niveau moyen, butterchurn considère qu'il n'a encore rien entendu. */
+const HEARD_THRESHOLD = 0.001;
+
+/**
+ * Garde le visuel calme pendant le silence. Butterchurn divise le niveau du moment
+ * par une moyenne à long terme ; en silence, cette moyenne s'éteint en une vingtaine
+ * de secondes, passe sous 0,001, et butterchurn force alors les niveaux à 1 (« volume
+ * normal ») : le visuel repartait d'un coup alors que rien ne jouait.
+ *
+ * Au repos, on ne met donc plus les niveaux à jour : ils restent à zéro (visuel calme)
+ * et la moyenne garde sa valeur d'avant la pause, pour une reprise sans à-coup. Tant
+ * que rien n'a jamais été entendu, butterchurn s'adapte vite (comme à son démarrage).
+ */
+export function calmWhenSilent(visualizer: ButterchurnVisualizer, levels: AudioLevelsState | null): MilkdropVisualizer {
+  let resting = false;
+  if (levels) {
+    const update = levels.updateAudioLevels.bind(levels);
+    levels.updateAudioLevels = (fps, frame) => {
+      if (resting) {
+        levels.val.fill(0);
+        levels.att.fill(0);
+        return;
+      }
+      const neverHeard = levels.longAvg.every((value) => value < HEARD_THRESHOLD);
+      update(fps, neverHeard ? 0 : frame);
+    };
+  }
+  return {
+    connectAudio: (node) => visualizer.connectAudio(node),
+    disconnectAudio: (node) => visualizer.disconnectAudio(node),
+    loadPreset: (preset, blendTime) => visualizer.loadPreset(preset, blendTime),
+    setRendererSize: (width, height) => visualizer.setRendererSize(width, height),
+    render: () => visualizer.render(),
+    setResting: (value) => {
+      resting = value;
+    },
+  };
+}
+
+/** Niveaux internes d'un visualiseur butterchurn, s'ils ont la forme attendue. */
+export function audioLevelsOf(visualizer: unknown): AudioLevelsState | null {
+  const levels = (visualizer as { renderer?: { audioLevels?: unknown } } | null)?.renderer?.audioLevels;
+  const candidate = levels as Partial<AudioLevelsState> | undefined;
+  return candidate &&
+    candidate.val instanceof Float32Array &&
+    candidate.att instanceof Float32Array &&
+    candidate.longAvg instanceof Float32Array &&
+    typeof candidate.updateAudioLevels === 'function'
+    ? (candidate as AudioLevelsState)
+    : null;
 }
 
 export interface VisualizerLibrary {
@@ -26,7 +91,7 @@ interface ButterchurnModule {
     context: AudioContext,
     canvas: HTMLCanvasElement,
     options: { width: number; height: number; pixelRatio: number },
-  ): MilkdropVisualizer;
+  ): ButterchurnVisualizer;
 }
 
 interface PresetPack {
@@ -68,7 +133,10 @@ export const VISUALIZER_LOADER = new InjectionToken<VisualizerLoader>('VISUALIZE
     const presets = unwrapModule<PresetPack>(pack, hasFunction('getPresets')).getPresets();
     return {
       // pixelRatio 1 : la taille passée est déjà celle, en pixels réels, du canvas.
-      create: (context, canvas, width, height) => butterchurn.createVisualizer(context, canvas, { width, height, pixelRatio: 1 }),
+      create: (context, canvas, width, height) => {
+        const visualizer = butterchurn.createVisualizer(context, canvas, { width, height, pixelRatio: 1 });
+        return calmWhenSilent(visualizer, audioLevelsOf(visualizer));
+      },
       presets,
     };
   },

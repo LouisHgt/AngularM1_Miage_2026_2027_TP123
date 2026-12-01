@@ -13,6 +13,7 @@ function fakeVisualizer() {
     loadPreset: vi.fn(),
     setRendererSize: vi.fn(),
     render: vi.fn(),
+    setResting: vi.fn(),
   } satisfies MilkdropVisualizer;
 }
 
@@ -170,6 +171,15 @@ describe('MusicVisualizerService', () => {
     nextFrame(60_000);
     expect(visualizer.render).toHaveBeenCalledTimes(3);
     expect(service.playing()).toBe(false);
+  });
+
+  it('signale au visualiseur le repos ou la lecture à chaque image', async () => {
+    await service.attach(canvas());
+    nextFrame(1000);
+    expect(visualizer.setResting).toHaveBeenLastCalledWith(true);
+    isPlaying.set(true);
+    nextFrame(1016);
+    expect(visualizer.setResting).toHaveBeenLastCalledWith(false);
   });
 
   it('sait quand du son passe : lecture, ou entrée live ouverte et écoutée', () => {
