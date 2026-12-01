@@ -286,6 +286,17 @@ describe('PlaybackEngineService', () => {
       expect(engine.output()).toBe(context.gains[0]);
     });
 
+    it('positionNow() lit l’horloge audio à l’instant, sans attendre le minuteur (B5)', async () => {
+      store.updateMixer({ position: 4 });
+      expect(engine.positionNow()).toBe(4);
+      await engine.seek(20);
+      await engine.play();
+      context.currentTime = 10 + START_DELAY + 1.234;
+      // Le minuteur (50 ms) n'a pas encore tourné : position() est en retard, positionNow() non.
+      expect(engine.position()).toBe(20);
+      expect(engine.positionNow()).toBeCloseTo(21.234);
+    });
+
     it('masterBus() crée le bus maître avant toute lecture, pour l’écoute de l’entrée live (B4)', async () => {
       const master = engine.masterBus();
       expect(master).toBe(context.gains[0]);

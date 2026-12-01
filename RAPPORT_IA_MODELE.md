@@ -822,3 +822,79 @@ rotatif de Louis.
 - Pourquoi désactiver l'annulation d'écho, et pourquoi l'écoute est coupée par défaut.
 - Comment une boucle de réinjection est possible dans un delay Web Audio.
 - Pourquoi l'écoute passe par le bus master (même horloge que la lecture).
+
+# Rapport d'usage de l'IA - TP6 : enregistrement des prises (B5)
+
+## Outil et modèle
+
+Claude Code (application de bureau), modèle Claude Opus 5.5.
+
+## Objectif
+
+Mission B5 : enregistrer l'entrée live par-dessus le morceau (avec ou sans les effets),
+ajouter la prise comme piste du studio, et la sauvegarder dans la bibliothèque, avec le
+test backend du format `audio/webm`.
+
+## Prompt principal
+
+« lance B5 ».
+
+## Plan proposé par l'agent
+
+1. Lire l'upload existant, la liste des types MIME du backend et le modèle des pistes.
+2. Exposer le son brut de l'entrée, à côté de la fin de chaîne déjà exposée en B4.
+3. Écrire le service d'enregistrement : `MediaRecorder`, calage de la prise, envoi.
+4. Ajouter REC et la liste des prises à la zone d'entrée.
+5. Tests frontend et backend, build, vérification de bout en bout dans le navigateur.
+
+## Vérifications réalisées par l'agent
+
+- `npm test` : 356 tests frontend (+34), 14 tests backend (+3). `npm run build` passe.
+- Navigateur, entrée simulée : calage mesuré sur la piste (premier son à 9,957 s pour
+  un départ à 10 s), envoi réel à la bibliothèque puis lecture de la prise, puis
+  suppression de cette piste d'essai.
+- Erreur trouvée de bout en bout : le nom du fichier envoyé arrivait mal encodé (tiret
+  long). Cause : Multer lit les noms de fichier en Latin-1. Correction : nom en ASCII,
+  titre inchangé.
+- Hypothèse fausse corrigée par un test : l'agent pensait que le backend refuserait
+  `audio/webm;codecs=opus` ; le test a montré que Multer retire le paramètre.
+- `mongoose.mongo.GridFSBucket` ne peut pas être remplacé (propriété en lecture seule) :
+  le test backend remplace ses méthodes sur le prototype.
+
+## Vérifications réalisées par le binôme
+
+- À faire : prise réelle au micro puis à la guitare, au casque ; vérifier à l'oreille
+  que la prise tombe en place sur le morceau ; envoi à la bibliothèque.
+
+## Erreurs ou propositions rejetées
+
+| Proposition | Décision et raison |
+|---|---|
+| Enregistrer en WAV | écartée : 10 Mo par minute, la limite de 25 Mo du backend serait vite atteinte |
+| Lire la position avec `position()` | écartée : mise à jour toutes les 50 ms ; `positionNow()` lit l'horloge audio |
+| Ne pas compenser la latence | écartée : la prise serait en retard de la latence de sortie |
+| Modifier le backend pour accepter les types avec paramètres | inutile : Multer les retire déjà (vérifié par le test) |
+| Garder le nom de fichier avec le tiret long | écartée après essai : mal encodé par Multer |
+| Bloquer REC à une autre vitesse que 100 % | écartée : on peut vouloir s'enregistrer au ralenti ; un avertissement suffit |
+
+## Fichiers modifiés ou créés
+
+| Fichier | Rôle |
+|---|---|
+| `src/app/shared/services/recording.service.ts` | enregistrement, calage, envoi, nettoyage |
+| `src/app/shared/models/recording.model.ts` | état, source, prise |
+| `src/app/shared/utils/take-audio.ts` | format, nom de fichier, calage, latence |
+| `src/app/shared/services/live-input.service.ts` | `dryOutput` (son brut) |
+| `src/app/shared/services/playback-engine.service.ts` | `positionNow()` |
+| `src/app/components/live-input-panel/*` | REC, source, prises, avertissement |
+| `src/app/components/studio-page/*` | titre transmis, prises oubliées en quittant le studio |
+| `backend/test/upload-webm.test.js` | test du format WebM |
+| fichiers `*.spec.ts` | tests |
+
+## Ce que chaque membre sait expliquer sans l'agent
+
+- Comment `MediaRecorder` enregistre un nœud Web Audio (via `MediaStreamAudioDestinationNode`).
+- Pourquoi la prise est en WebM/Opus plutôt qu'en WAV.
+- Comment la prise est calée sur le morceau, et pourquoi on compense la latence.
+- La différence entre une prise « avec effets » et « son brut ».
+- Ce que le backend contrôle encore à l'envoi (authentification, type, taille).
