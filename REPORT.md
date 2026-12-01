@@ -1426,3 +1426,35 @@ demande de Rémi, il est devenu le **fond de tout le studio** :
 - Le studio a été refait sur l'interface de Louis (A1 à A5). Essais sur la machine de
   Louis et sur l'écran de démo : tout fonctionne. Il reste la relecture du code par
   Louis (PR #5).
+
+## Correctif B1 — Séparation rapide sur un morceau masterisé fort
+
+### Problème
+
+En préparant la vidéo de démo avec « Saturday » de Josh Woodward (CC BY), la
+séparation rapide échouait avec « La sortie Spleeter 3 contient des valeurs
+invalides ». Les quatre modèles Spleeter sont en demi-précision (`*.fp16.onnx`) : sur
+un morceau masterisé fort (volume moyen −14 dB, crêtes à 0 dB), les calculs internes
+dépassent la limite de ce format (±65 504) et la sortie contient des infinis. Le même
+morceau baissé de 6 dB passait. `song1.mp3`, plus doux (−18 dB), passait aussi.
+
+### Correctif
+
+Dans `SpleeterStrategy`, si un modèle renvoie une valeur non finie, le bloc est
+relancé avec une entrée deux fois plus faible (−6 dB), jusqu'à 8 fois (−48 dB). Seule
+l'entrée des modèles est atténuée : les masques sont des rapports entre les quatre
+estimations, ils ne changent pas, et ils s'appliquent toujours au spectrogramme
+d'origine. Un morceau qui passait déjà suit exactement le même chemin qu'avant. La
+barre d'état indique l'atténuation (« entrée atténuée de 6 dB »). Demucs n'est pas
+concerné : il normalise déjà son entrée (moyenne et écart-type).
+
+### Tests et vérifications
+
+- `stem-separation-strategies.spec.ts` : un nouveau test simule un modèle qui déborde
+  au-delà d'un seuil. Le bloc est relancé une fois, atténué de moitié, et les stems
+  sont identiques à ceux d'une séparation sans débordement (écart < 1e-5). Le test de
+  sortie toujours invalide vérifie les 9 essais, le message d'erreur et la libération
+  de tous les tenseurs. `npm test` : 426 tests frontend dans 43 fichiers ;
+  `npm run build` passe.
+- Navigateur, mode Rapide : « Saturday » (4 min 29, niveau d'origine) se sépare en
+  120 s au lieu d'échouer (116 s pour la version baissée de 6 dB à la main).

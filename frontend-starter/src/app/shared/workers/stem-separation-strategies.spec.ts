@@ -12,10 +12,20 @@ interface Counters {
   outputsCreated: number;
   outputsDisposed: number;
   dims: number[][];
+  maxInputs: number[];
 }
 
-/** Session simulée : estimation = poids × entrée, donc la somme des masques vaut 1. */
-function fakeSession(weight: number, counters: Counters, corrupt = false): ort.InferenceSession {
+/**
+ * Session simulée : estimation = poids × entrée, donc la somme des masques vaut 1.
+ * `overflowAbove` imite le débordement d'un modèle en demi-précision : si une valeur
+ * d'entrée dépasse ce seuil, la sortie contient un infini.
+ */
+function fakeSession(
+  weight: number,
+  counters: Counters,
+  corrupt = false,
+  overflowAbove = Number.POSITIVE_INFINITY,
+): ort.InferenceSession {
   return {
     inputNames: ['x'],
     outputNames: ['y'],
@@ -35,6 +45,10 @@ function fakeSession(weight: number, counters: Counters, corrupt = false): ort.I
       if (corrupt) {
         data[0] = Number.NaN;
       }
+      if ((input.data as Float32Array).some((value) => value > overflowAbove)) {
+        data[0] = Number.POSITIVE_INFINITY;
+      }
+      counters.maxInputs.push((input.data as Float32Array).reduce((max, value) => Math.max(max, value), 0));
       counters.outputsCreated += 1;
       return {
         y: {
@@ -57,12 +71,18 @@ class TestableSpleeter extends SpleeterStrategy {
 }
 
 function newCounters(): Counters {
-  return { runs: 0, inputDisposed: 0, outputsCreated: 0, outputsDisposed: 0, dims: [] };
+  return { runs: 0, inputDisposed: 0, outputsCreated: 0, outputsDisposed: 0, dims: [], maxInputs: [] };
 }
 
-function strategyWith(counters: Counters, corruptIndex = -1): TestableSpleeter {
+function strategyWith(
+  counters: Counters,
+  corruptIndex = -1,
+  overflowAbove = Number.POSITIVE_INFINITY,
+): TestableSpleeter {
   const strategy = new TestableSpleeter();
-  strategy.install(WEIGHTS.map((weight, index) => fakeSession(weight, counters, index === corruptIndex)));
+  strategy.install(
+    WEIGHTS.map((weight, index) => fakeSession(weight, counters, index === corruptIndex, overflowAbove)),
+  );
   return strategy;
 }
 
@@ -146,14 +166,51 @@ describe('SpleeterStrategy.separate (traitement par blocs)', () => {
     expect(stems[0].channels.length).toBe(2);
   });
 
-  it('refuse explicitement une sortie contenant NaN et libère les tenseurs', async () => {
+  it('refuse explicitement une sortie toujours invalide et libère les tenseurs', async () => {
     const counters = newCounters();
     await expect(
       strategyWith(counters, 1).separate({ sampleRate: SAMPLE_RATE, channels: [tone(1)] }),
-    ).rejects.toThrow('valeurs invalides');
+    ).rejects.toThrow('La sortie Spleeter 2 contient des valeurs invalides');
+    // Un essai à pleine échelle puis 8 essais atténués, chacun arrêté au modèle 2.
+    expect(counters.runs).toBe(9 * 2);
     expect(counters.inputDisposed).toBe(1);
     expect(counters.outputsDisposed).toBe(counters.outputsCreated);
   });
+
+  it('réessaie un bloc trop fort avec une entrée atténuée, sans changer les stems', async () => {
+    const source = tone(3);
+    const probe = newCounters();
+    const reference = await strategyWith(probe).separate({
+      sampleRate: SAMPLE_RATE,
+      channels: [source, source],
+    });
+    const firstPeak = probe.maxInputs[0];
+
+    const counters = newCounters();
+    const progress: string[] = [];
+    // Seuil sous le maximum du spectrogramme : le premier essai déborde, le suivant passe.
+    const stems = await strategyWith(counters, -1, firstPeak * 0.75).separate(
+      { sampleRate: SAMPLE_RATE, channels: [source, source] },
+      (_, message) => progress.push(message),
+    );
+
+    // Essai 1 arrêté au premier modèle, essai 2 complet.
+    expect(counters.runs).toBe(1 + 4);
+    expect(counters.maxInputs[1]).toBeCloseTo(firstPeak / 2, 3);
+    expect(counters.inputDisposed).toBe(1);
+    expect(counters.outputsDisposed).toBe(counters.outputsCreated);
+    expect(progress.join('|')).toContain('entrée atténuée de 6 dB');
+    for (const [stemIndex, stem] of stems.entries()) {
+      let maxDifference = 0;
+      for (let index = 0; index < source.length; index += 1) {
+        maxDifference = Math.max(
+          maxDifference,
+          Math.abs(stem.channels[0][index] - reference[stemIndex].channels[0][index]),
+        );
+      }
+      expect(maxDifference).toBeLessThan(1e-5);
+    }
+  }, 30_000);
 
   it('refuse une fréquence d’échantillonnage invalide', async () => {
     await expect(

@@ -23,6 +23,8 @@ import {
 const MODEL_PROXY_BASE = '/api/models';
 const SPLEETER_SAMPLE_RATE = 44100;
 const MODEL_CACHE_VERSION = 'v1';
+/** Nombre maximal de divisions par deux de l'entrée Spleeter (8 × 6 dB = 48 dB). */
+const MAX_INPUT_ATTENUATIONS = 8;
 
 if (typeof self !== 'undefined') {
   ort.env.wasm.wasmPaths = new URL('./ort/', self.location.href).toString();
@@ -413,26 +415,32 @@ export class SpleeterStrategy extends OnnxStemStrategy {
       const estimates: Float32Array[] = [];
       const outputsToDispose: ort.Tensor[] = [];
       try {
-        for (const [index, session] of this.sessions.entries()) {
-          report(
-            at(0.2 + index * 0.125),
-            `${label} : inférence ${STEM_NAMES[index]} (${index + 1}/4)…`,
+        // Les modèles sont en demi-précision : sur un morceau masterisé fort, les calculs
+        // internes débordent (±65 504) et la sortie contient des infinis. On réessaie alors
+        // le bloc avec une entrée atténuée de moitié. Les masques sont des rapports entre
+        // les quatre estimations : l'atténuation ne change pas le résultat. Le spectrogramme
+        // d'origine, lui, n'est jamais modifié.
+        for (let attempt = 0; ; attempt += 1) {
+          const invalidIndex = await this.runModels(input, inputData.length, estimates, outputsToDispose, (index) =>
+            report(
+              at(0.2 + index * 0.125),
+              `${label} : inférence ${STEM_NAMES[index]} (${index + 1}/4)` +
+                (attempt > 0 ? `, entrée atténuée de ${6 * attempt} dB…` : '…'),
+            ),
           );
-          const outputs = await session.run({ [session.inputNames[0]]: input });
-          for (const output of Object.values(outputs)) {
-            outputsToDispose.push(output);
+          if (invalidIndex < 0) {
+            break;
           }
-          const value = outputs[session.outputNames[0]];
-          if (!value || value.type !== 'float32' || !(value.data instanceof Float32Array)) {
-            throw new Error(`La sortie Spleeter ${index + 1} n'est pas un tenseur float32.`);
+          if (attempt >= MAX_INPUT_ATTENUATIONS) {
+            throw new Error(`La sortie Spleeter ${invalidIndex + 1} contient des valeurs invalides.`);
           }
-          if (value.data.length !== inputData.length) {
-            throw new Error(`La sortie Spleeter ${index + 1} a une taille inattendue.`);
+          for (const output of outputsToDispose.splice(0)) {
+            output.dispose();
           }
-          if (value.data.some((sample) => !Number.isFinite(sample))) {
-            throw new Error(`La sortie Spleeter ${index + 1} contient des valeurs invalides.`);
+          estimates.length = 0;
+          for (let index = 0; index < inputData.length; index += 1) {
+            inputData[index] *= 0.5;
           }
-          estimates.push(value.data);
         }
 
         report(at(0.7), `${label} : calcul des masques…`);
@@ -510,6 +518,39 @@ export class SpleeterStrategy extends OnnxStemStrategy {
     }
     report(95, 'Stems assemblés.');
     return results;
+  }
+
+  /**
+   * Passe le bloc dans les quatre modèles et range leurs estimations dans `estimates`.
+   * Renvoie l'index du premier modèle dont la sortie contient une valeur non finie
+   * (débordement), ou -1 si les quatre sorties sont valides.
+   */
+  private async runModels(
+    input: ort.Tensor,
+    expectedLength: number,
+    estimates: Float32Array[],
+    outputsToDispose: ort.Tensor[],
+    onModel: (index: number) => void,
+  ): Promise<number> {
+    for (const [index, session] of this.sessions.entries()) {
+      onModel(index);
+      const outputs = await session.run({ [session.inputNames[0]]: input });
+      for (const output of Object.values(outputs)) {
+        outputsToDispose.push(output);
+      }
+      const value = outputs[session.outputNames[0]];
+      if (!value || value.type !== 'float32' || !(value.data instanceof Float32Array)) {
+        throw new Error(`La sortie Spleeter ${index + 1} n'est pas un tenseur float32.`);
+      }
+      if (value.data.length !== expectedLength) {
+        throw new Error(`La sortie Spleeter ${index + 1} a une taille inattendue.`);
+      }
+      if (value.data.some((sample) => !Number.isFinite(sample))) {
+        return index;
+      }
+      estimates.push(value.data);
+    }
+    return -1;
   }
 }
 
