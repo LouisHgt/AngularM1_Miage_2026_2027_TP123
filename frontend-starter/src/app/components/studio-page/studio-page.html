@@ -140,6 +140,15 @@
         <app-spectrum [source]="output" />
         <app-vu-meter [source]="output" />
       </div>
+      <button
+        type="button"
+        class="visual-toggle"
+        [attr.aria-pressed]="visualizer.enabled()"
+        (click)="visualizer.toggle()"
+        title="Fond animé qui réagit à la musique (WebGL)"
+      >
+        ✦ Visuel
+      </button>
       <app-knob
         class="master-knob"
         label="Général"
@@ -152,6 +161,11 @@
         [size]="34"
       />
     </div>
+
+    <!-- Fond animé (bonus) : visualiseur MilkDrop branché sur le bus master. -->
+    @if (visualizer.enabled()) {
+      <app-visualizer class="card visual-stage" />
+    }
 
     <!-- Pistes : réglages à gauche, forme d'onde à droite. Défilement interne si besoin. -->
     <div class="card tracks">

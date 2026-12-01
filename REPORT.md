@@ -1140,3 +1140,67 @@ studio, calée sur le morceau, puis la garder dans la bibliothèque.
 - L'arrivée d'une prise pendant la lecture relance toutes les pistes à la même position :
   on peut entendre une courte reprise.
 - Les prises non envoyées sont perdues en quittant le studio.
+
+## Bonus — Fond animé WebGL (butterchurn)
+
+### Objectif
+
+Ajouter au studio un visuel qui réagit à la musique, avec `butterchurn` : une
+réécriture en WebGL du visualiseur MilkDrop, qui joue des presets (équations et
+shaders) à partir du son.
+
+### Fonctionnalités réalisées
+
+- Bouton **✦ Visuel** dans le transport : il affiche ou cache une scène animée au-dessus
+  des pistes. Le choix est retenu d'une visite à l'autre (`localStorage`).
+- Le visuel écoute le **bus master**, comme les vu-mètres de B3. Il réagit donc au mix
+  final, après volumes, mute, solo et effets, entrée live comprise quand son écoute
+  est ouverte.
+- Sur la scène : nom du preset, **‹ ›** pour changer de visuel (fondu de 2,5 s),
+  **Auto** pour en changer toutes les 25 s pendant la lecture, **⛶** pour le plein écran.
+- Messages clairs si le navigateur ne sait pas faire de WebGL 2, ou si le chargement échoue.
+
+### Choix techniques
+
+- `MusicVisualizerService` possède le visualiseur et sa boucle d'animation. Le composant
+  `app-visualizer` ne fait que lui prêter son canvas (`attach`) et le reprendre
+  (`detach`) : il ne touche ni au graphe audio ni à WebGL.
+- **Chargement à la demande** : butterchurn et le pack de presets « minimal » (29 presets)
+  ne sont téléchargés qu'au premier affichage du visuel, environ 67 Ko transférés en
+  tout. Ils passent par un `InjectionToken` (`VISUALIZER_LOADER`), comme Signalsmith en
+  A5, et les tests fournissent un faux.
+- **Performance** : le rendu suit la taille affichée du canvas, mais il est plafonné à
+  1 280 pixels de large. À la reprise du canvas, la boucle s'arrête, le son est
+  débranché et le contexte WebGL est libéré, car le navigateur en limite le nombre.
+- Le visualiseur se branche sur une branche du bus master qui ne va pas aux
+  haut-parleurs : il n'ajoute rien au son.
+- Le changement automatique est coupé par défaut si le système demande de limiter les
+  animations (`prefers-reduced-motion`).
+- Les deux bibliothèques sont des modules UMD (CommonJS). Elles sont déclarées dans
+  `allowedCommonJsDependencies`, et `unwrapModule` retrouve l'objet utile quel que soit
+  l'emballage du module.
+
+### Tests et vérifications
+
+- Nouveaux tests (+20) :
+  - `music-visualizer.service.spec.ts` (11) :
+    - coupé par défaut, choix retenu ;
+    - bibliothèque chargée une seule fois, taille du canvas, premier preset sans fondu ;
+    - dessin à chaque image et suivi de la taille ;
+    - bus master suivi quand il apparaît ou change ;
+    - presets en boucle avec fondu, changement automatique pendant la lecture seulement ;
+    - arrêt propre ;
+    - chargement arrivé en retard ignoré ;
+    - sans WebGL 2 et en cas d'échec, un message ;
+  - `visualizer.spec.ts` (5) : emballages UMD, taille du rendu ;
+  - `visualizer.spec.ts` du composant (3) et `studio-page.spec.ts` (+1, bouton Visuel).
+- `npm test` : 376 tests frontend dans 40 fichiers. `npm run build` passe, sans avertissement.
+- Navigateur : le visuel démarre, réagit à la lecture et change de preset, sans erreur
+  dans la console.
+
+### Limites
+
+- Le visuel demande du WebGL 2 et une carte graphique correcte. Sur une machine faible,
+  il vaut mieux le couper pendant un enregistrement.
+- Les presets sont ceux du pack « minimal » de `butterchurn-presets` (licence MIT). Les
+  packs complets pèsent plusieurs mégaoctets.
