@@ -13,6 +13,7 @@ function fakeLiveInput() {
     error: signal(''),
     devices: signal<InputDevice[]>([]),
     deviceId: signal<string | null>(null),
+    switching: signal(false),
     monitoring: signal(false),
     monitorVolume: signal(1),
     inputGain: signal(1),
@@ -92,6 +93,44 @@ describe('LiveInputPanelComponent', () => {
     select.value = 'mic';
     select.dispatchEvent(new Event('change'));
     expect(live.selectDevice).toHaveBeenCalledWith('mic');
+  });
+
+  it('la liste montre l’entrée réellement utilisée, même quand la liste arrive après l’ouverture', async () => {
+    // Ouverture sur l'entrée par défaut : le navigateur donne l'identifiant réel (« usb »),
+    // puis la liste des entrées arrive, avec « Par défaut » en premier.
+    live.deviceId.set('usb');
+    live.status.set('on');
+    await fixture.whenStable();
+    live.devices.set([
+      { id: 'default', label: 'Par défaut - Interface USB' },
+      { id: 'usb', label: 'Interface USB' },
+      { id: 'mic', label: 'Micro intégré' },
+    ]);
+    await fixture.whenStable();
+    const select = query<HTMLSelectElement>('select')!;
+    expect(select.value).toBe('usb');
+    expect(select.selectedOptions[0].textContent).toBe('Interface USB');
+
+    // Changement d'entrée : la liste suit.
+    live.deviceId.set('mic');
+    await fixture.whenStable();
+    expect(select.value).toBe('mic');
+  });
+
+  it('pendant un changement d’entrée, les réglages restent affichés et la liste attend', async () => {
+    await activate([
+      { id: 'usb', label: 'Interface USB' },
+      { id: 'mic', label: 'Micro intégré' },
+    ]);
+    const select = query<HTMLSelectElement>('select')!;
+    live.switching.set(true);
+    live.status.set('starting');
+    live.deviceId.set('mic');
+    await fixture.whenStable();
+    expect(query<HTMLSelectElement>('select')).toBe(select);
+    expect(select.disabled).toBe(true);
+    expect(select.value).toBe('mic');
+    expect(buttonNamed('Activer')).toBeUndefined();
   });
 
   it('active : montre le vu-mètre d’entrée', async () => {

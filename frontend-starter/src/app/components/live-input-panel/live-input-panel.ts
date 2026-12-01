@@ -36,7 +36,8 @@ export class LiveInputPanelComponent {
     return active.length > 0 ? active.map((effect) => EFFECT_DEFINITIONS[effect.type].label).join(' ▸ ') : 'aucun';
   });
 
-  readonly isOn = computed(() => this.live.status() === 'on');
+  /** Les réglages restent affichés pendant un changement d'entrée, le temps de rouvrir le flux. */
+  readonly isOn = computed(() => this.live.status() === 'on' || this.live.switching());
   readonly isStarting = computed(() => this.live.status() === 'starting');
 
   start(): void {

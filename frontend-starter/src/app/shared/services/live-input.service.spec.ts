@@ -264,6 +264,22 @@ describe('LiveInputService', () => {
     expect(service.deviceId()).toBe('mic');
   });
 
+  it('signale le changement d’entrée en cours, puis le termine (même en cas d’échec)', async () => {
+    await service.start('interface-usb');
+    current = fakeStream('mic');
+    const switching = service.selectDevice('mic');
+    expect(service.switching()).toBe(true);
+    await switching;
+    expect(service.switching()).toBe(false);
+    expect(service.status()).toBe('on');
+
+    getUserMedia.mockRejectedValueOnce(new DOMException('occupée', 'NotReadableError'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await service.selectDevice('interface-usb');
+    expect(service.switching()).toBe(false);
+    expect(service.status()).toBe('error');
+  });
+
   it('choisir une entrée quand tout est coupé ne demande rien', async () => {
     await service.selectDevice('mic');
     expect(getUserMedia).not.toHaveBeenCalled();
