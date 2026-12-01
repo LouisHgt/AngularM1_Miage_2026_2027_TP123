@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { MilkdropVisualizer, VISUALIZER_LOADER, VisualizerLibrary, WEBGL2_SUPPORT, renderSize } from '../audio/visualizer';
 import { startAnimationLoop } from '../utils/animation-loop';
 import { AudioContextService } from './audio-context.service';
+import { LiveInputService } from './live-input.service';
 import { PlaybackEngineService } from './playback-engine.service';
 
 export type VisualizerStatus = 'off' | 'loading' | 'on' | 'unsupported' | 'error';
@@ -10,6 +11,13 @@ export type VisualizerStatus = 'off' | 'loading' | 'on' | 'unsupported' | 'error
 export const PRESET_BLEND_SECONDS = 2.5;
 /** Changement automatique de preset pendant la lecture, toutes les… (ms). */
 export const AUTO_CYCLE_MS = 25_000;
+
+/**
+ * À l'arrêt, le visuel dessine encore ce temps (ms) avant de se figer : à
+ * l'ouverture ou après un redimensionnement, il a ainsi le temps de s'installer
+ * au lieu de rester noir (beaucoup de presets se construisent image après image).
+ */
+export const SETTLE_MS = 1500;
 
 const STORAGE_KEY = 'webjam.visualizer';
 
@@ -24,6 +32,7 @@ const STORAGE_KEY = 'webjam.visualizer';
 @Injectable({ providedIn: 'root' })
 export class MusicVisualizerService {
   private readonly engine = inject(PlaybackEngineService);
+  private readonly live = inject(LiveInputService);
   private readonly audioContext = inject(AudioContextService);
   private readonly load = inject(VISUALIZER_LOADER);
   private readonly supportsWebGl2 = inject(WEBGL2_SUPPORT);
@@ -37,6 +46,13 @@ export class MusicVisualizerService {
   readonly presetName = computed(() => this.presetNames()[this.presetIndex()] ?? '');
   /** Change de preset tout seul pendant la lecture (coupé si l'utilisateur limite les animations). */
   readonly autoCycle = signal(!prefersReducedMotion());
+  /**
+   * Vrai quand du son passe : le morceau joue, ou l'entrée live est ouverte avec
+   * son écoute. Sinon le visuel se fige sur sa dernière image, comme le son.
+   */
+  readonly playing = computed(
+    () => this.engine.isPlaying() || (this.live.status() === 'on' && this.live.monitoring()),
+  );
   /** Le visuel occupe tout l'écran (Échap pour sortir). */
   readonly fullscreen = signal(false);
 
@@ -47,6 +63,11 @@ export class MusicVisualizerService {
   private stopLoop: () => void = () => undefined;
   private renderedSize = '';
   private lastSwitch = 0;
+  private lastFrame = 0;
+  /** À l'arrêt, on dessine encore jusqu'à cet instant (horloge des images)… */
+  private renderUntil = 0;
+  /** …prolongé de cette durée (ms) à la prochaine image. */
+  private wakeFor = 0;
   /** Incrémenté à chaque attach/detach : un chargement arrivé en retard est ignoré. */
   private generation = 0;
 
@@ -128,6 +149,9 @@ export class MusicVisualizerService {
       visualizer.loadPreset(this.library.presets[names[this.presetIndex()]], 0);
       this.visualizer.set(visualizer);
       this.lastSwitch = 0;
+      this.lastFrame = 0;
+      this.renderUntil = 0;
+      this.wakeFor = SETTLE_MS;
       this.stopLoop = startAnimationLoop((now) => this.frame(visualizer, now));
       this.status.set('on');
     } catch (loadError) {
@@ -179,6 +203,8 @@ export class MusicVisualizerService {
     const wrapped = ((index % names.length) + names.length) % names.length;
     this.presetIndex.set(wrapped);
     this.lastSwitch = 0;
+    // À l'arrêt, on dessine le temps du fondu pour montrer le nouveau visuel, puis on refige.
+    this.wakeFor = Math.max(this.wakeFor, PRESET_BLEND_SECONDS * 1000 + 300);
     const visualizer = this.visualizer();
     if (visualizer && this.library) {
       visualizer.loadPreset(this.library.presets[names[wrapped]], PRESET_BLEND_SECONDS);
@@ -202,23 +228,49 @@ export class MusicVisualizerService {
     }
   }
 
-  /** Une image : suit la taille du canvas, change de preset si c'est l'heure, dessine. */
+  /**
+   * Une image : suit la taille du canvas, change de preset si c'est l'heure, dessine.
+   * Sans son, on ne dessine plus (sauf le temps de s'installer) : le canvas garde
+   * sa dernière image, et la carte graphique se repose.
+   */
   private frame(visualizer: MilkdropVisualizer, now: number): void {
     const canvas = this.canvas;
     if (!canvas) {
       return;
     }
+    const delta = this.lastFrame ? now - this.lastFrame : 0;
+    this.lastFrame = now;
     const size = this.canvasSize(canvas);
     const key = `${size.width}x${size.height}`;
     if (key !== this.renderedSize) {
+      // Redimensionner un canvas l'efface : il faut redessiner, même à l'arrêt.
       canvas.width = size.width;
       canvas.height = size.height;
       visualizer.setRendererSize(size.width, size.height);
       this.renderedSize = key;
+      this.wakeFor = Math.max(this.wakeFor, SETTLE_MS);
     }
+    if (this.wakeFor > 0) {
+      this.renderUntil = Math.max(this.renderUntil, now + this.wakeFor);
+      this.wakeFor = 0;
+    }
+
+    if (!this.playing()) {
+      // Le temps passé à l'arrêt ne compte pas pour le changement automatique.
+      if (this.lastSwitch !== 0) {
+        this.lastSwitch += delta;
+      }
+      if (now < this.renderUntil) {
+        visualizer.render();
+      }
+      return;
+    }
+
+    // Le son joue : on dessine à chaque image, et la pause figera tout de suite.
+    this.renderUntil = 0;
     if (this.lastSwitch === 0) {
       this.lastSwitch = now;
-    } else if (this.autoCycle() && this.engine.isPlaying() && now - this.lastSwitch >= AUTO_CYCLE_MS) {
+    } else if (this.autoCycle() && now - this.lastSwitch >= AUTO_CYCLE_MS) {
       this.next();
       this.lastSwitch = now;
     }

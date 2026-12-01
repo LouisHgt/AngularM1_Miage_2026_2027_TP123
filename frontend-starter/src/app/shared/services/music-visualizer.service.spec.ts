@@ -2,7 +2,8 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MilkdropVisualizer, VISUALIZER_LOADER, VisualizerLibrary, WEBGL2_SUPPORT } from '../audio/visualizer';
 import { AudioContextService } from './audio-context.service';
-import { AUTO_CYCLE_MS, MusicVisualizerService, PRESET_BLEND_SECONDS } from './music-visualizer.service';
+import { LiveInputService } from './live-input.service';
+import { AUTO_CYCLE_MS, MusicVisualizerService, PRESET_BLEND_SECONDS, SETTLE_MS } from './music-visualizer.service';
 import { PlaybackEngineService } from './playback-engine.service';
 
 function fakeVisualizer() {
@@ -19,6 +20,8 @@ describe('MusicVisualizerService', () => {
   let service: MusicVisualizerService;
   let output: ReturnType<typeof signal<AudioNode | null>>;
   let isPlaying: ReturnType<typeof signal<boolean>>;
+  let liveStatus: ReturnType<typeof signal<string>>;
+  let monitoring: ReturnType<typeof signal<boolean>>;
   let visualizer: ReturnType<typeof fakeVisualizer>;
   let library: VisualizerLibrary;
   let load: ReturnType<typeof vi.fn>;
@@ -44,6 +47,8 @@ describe('MusicVisualizerService', () => {
     vi.stubGlobal('devicePixelRatio', 1);
     output = signal<AudioNode | null>(null);
     isPlaying = signal(false);
+    liveStatus = signal('off');
+    monitoring = signal(false);
     visualizer = fakeVisualizer();
     library = { create: vi.fn(() => visualizer), presets };
     load = vi.fn(async () => library);
@@ -52,6 +57,7 @@ describe('MusicVisualizerService', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: PlaybackEngineService, useValue: { output, isPlaying } },
+        { provide: LiveInputService, useValue: { status: liveStatus, monitoring } },
         { provide: AudioContextService, useValue: { getOrCreate: () => context } },
         { provide: VISUALIZER_LOADER, useValue: load },
         { provide: WEBGL2_SUPPORT, useValue: () => webgl2 },
@@ -130,18 +136,84 @@ describe('MusicVisualizerService', () => {
   });
 
   it('change de preset tout seul pendant la lecture seulement', async () => {
+    isPlaying.set(true);
     await service.attach(canvas());
     nextFrame(1000);
     nextFrame(1000 + AUTO_CYCLE_MS);
-    expect(service.presetName()).toBe('Aurore'); // À l'arrêt : on garde le visuel.
-
-    isPlaying.set(true);
-    nextFrame(1000 + AUTO_CYCLE_MS + 16);
     expect(service.presetName()).toBe('Braise');
 
     service.toggleAutoCycle();
     nextFrame(1000 + 3 * AUTO_CYCLE_MS);
     expect(service.presetName()).toBe('Braise');
+  });
+
+  it('le temps passé en pause ne compte pas pour le changement automatique', async () => {
+    isPlaying.set(true);
+    await service.attach(canvas());
+    nextFrame(1000);
+    nextFrame(1000 + AUTO_CYCLE_MS / 2);
+    isPlaying.set(false);
+    nextFrame(1000 + 5 * AUTO_CYCLE_MS); // longue pause
+    expect(service.presetName()).toBe('Aurore');
+
+    isPlaying.set(true);
+    nextFrame(1000 + 5 * AUTO_CYCLE_MS + 16);
+    expect(service.presetName()).toBe('Aurore'); // il restait la moitié du délai
+    nextFrame(1000 + 5 * AUTO_CYCLE_MS + AUTO_CYCLE_MS / 2 + 16);
+    expect(service.presetName()).toBe('Braise');
+  });
+
+  it('se fige quand le son est en pause, et repart avec la lecture', async () => {
+    isPlaying.set(true);
+    await service.attach(canvas());
+    nextFrame(1000);
+    nextFrame(1016);
+    expect(visualizer.render).toHaveBeenCalledTimes(2);
+
+    isPlaying.set(false);
+    nextFrame(1032);
+    nextFrame(5000);
+    expect(visualizer.render).toHaveBeenCalledTimes(2); // dernière image gardée
+
+    isPlaying.set(true);
+    nextFrame(5016);
+    expect(visualizer.render).toHaveBeenCalledTimes(3);
+  });
+
+  it('ouvert à l’arrêt, dessine le temps de s’installer puis se fige', async () => {
+    await service.attach(canvas());
+    nextFrame(1000);
+    nextFrame(1000 + SETTLE_MS / 2);
+    expect(visualizer.render).toHaveBeenCalledTimes(2);
+    nextFrame(1000 + SETTLE_MS + 16);
+    nextFrame(1000 + SETTLE_MS + 500);
+    expect(visualizer.render).toHaveBeenCalledTimes(2);
+  });
+
+  it('à l’arrêt, changer de visuel le montre le temps du fondu', async () => {
+    await service.attach(canvas());
+    nextFrame(1000);
+    nextFrame(1000 + SETTLE_MS + 16); // figé
+    const before = visualizer.render.mock.calls.length;
+    service.next();
+    nextFrame(10_000);
+    nextFrame(10_000 + PRESET_BLEND_SECONDS * 1000);
+    expect(visualizer.render.mock.calls.length).toBe(before + 2);
+    nextFrame(10_000 + PRESET_BLEND_SECONDS * 1000 + 1000);
+    expect(visualizer.render.mock.calls.length).toBe(before + 2);
+  });
+
+  it('l’écoute de l’entrée live compte comme du son', async () => {
+    await service.attach(canvas());
+    nextFrame(1000);
+    nextFrame(1000 + SETTLE_MS + 16);
+    const before = visualizer.render.mock.calls.length;
+    liveStatus.set('on');
+    nextFrame(4000);
+    expect(visualizer.render.mock.calls.length).toBe(before); // entrée ouverte mais pas écoutée
+    monitoring.set(true);
+    nextFrame(4016);
+    expect(visualizer.render.mock.calls.length).toBe(before + 1);
   });
 
   it('reprendre le canvas arrête l’animation et débranche le son', async () => {

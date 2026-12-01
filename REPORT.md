@@ -1295,6 +1295,16 @@ demande de Rémi, il est devenu le **fond de tout le studio** :
   de la piste, pour rester lisibles.
 - Pas de flou derrière les panneaux (`backdrop-filter`) : il serait recalculé à chaque
   image du visuel, sur toute la surface du studio.
+- **Le visuel suit le son** (autre demande de Rémi) : en pause, il se fige sur sa
+  dernière image et repart avec la lecture. Le service ne dessine plus quand rien ne
+  joue (`playing` : morceau en lecture, ou entrée live ouverte avec son écoute), et le
+  canvas WebGL garde sa dernière image. Exceptions, le temps que l'image se forme :
+  1,5 s à l'ouverture ou après un redimensionnement (qui efface le canvas), et le temps
+  du fondu quand on change de visuel à l'arrêt. Le temps passé en pause ne compte pas
+  pour le changement automatique (Auto).
+- Tests du gel (+5) : gel en pause et reprise, temps d'installation, changement de
+  visuel à l'arrêt, entrée live écoutée, pause sans effet sur le délai d'Auto.
+  `npm test` : 400 tests frontend.
 - Le visuel étant derrière les panneaux, ses commandes (preset, ‹ ›, Auto, plein écran)
   passent dans la **barre d'état**, avec un nouveau composant `app-visualizer-controls`.
   En plein écran, le même composant s'affiche par-dessus le visuel. Le plein écran est
