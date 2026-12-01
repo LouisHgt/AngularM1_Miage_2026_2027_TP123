@@ -242,6 +242,7 @@ export class MusicVisualizerService {
       this.next();
       this.lastSwitch = now;
     }
+    visualizer.setResting(!this.playing());
     visualizer.render();
   }
 
