@@ -1,5 +1,7 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { RecordingSource, RecordingStatus, Take } from '../../shared/models/recording.model';
+import { RecordingService } from '../../shared/services/recording.service';
 import { SILENT_LEVELS } from '../../shared/models/audio-levels.model';
 import { InputDevice, LIVE_INPUT_ID, LiveInputStatus } from '../../shared/models/live-input.model';
 import { LiveInputService } from '../../shared/services/live-input.service';
@@ -28,9 +30,40 @@ function fakeLiveInput() {
   };
 }
 
+/** Faux service d'enregistrement (B5). */
+function fakeRecording() {
+  const status = signal<RecordingStatus>('idle');
+  return {
+    status,
+    source: signal<RecordingSource>('wet'),
+    error: signal(''),
+    takes: signal<Take[]>([]),
+    elapsed: signal(0),
+    isRecording: computed(() => status() === 'recording'),
+    toggle: vi.fn(async () => undefined),
+    setSource: vi.fn(),
+    saveTake: vi.fn(),
+    removeTake: vi.fn(),
+  };
+}
+
+const take = (change: Partial<Take> = {}): Take => ({
+  id: 'take-1',
+  name: 'Prise 1',
+  duration: 75,
+  offset: 10,
+  source: 'wet',
+  blob: new Blob(),
+  save: 'unsaved',
+  progress: 0,
+  error: '',
+  ...change,
+});
+
 describe('LiveInputPanelComponent', () => {
   let fixture: ComponentFixture<LiveInputPanelComponent>;
   let live: ReturnType<typeof fakeLiveInput>;
+  let recording: ReturnType<typeof fakeRecording>;
   let toggles: number;
 
   const query = <T extends Element = HTMLElement>(selector: string) =>
@@ -44,9 +77,13 @@ describe('LiveInputPanelComponent', () => {
   beforeEach(async () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     live = fakeLiveInput();
+    recording = fakeRecording();
     TestBed.configureTestingModule({
       imports: [LiveInputPanelComponent],
-      providers: [{ provide: LiveInputService, useValue: live }],
+      providers: [
+        { provide: LiveInputService, useValue: live },
+        { provide: RecordingService, useValue: recording },
+      ],
     });
     fixture = TestBed.createComponent(LiveInputPanelComponent);
     toggles = 0;
@@ -170,6 +207,79 @@ describe('LiveInputPanelComponent', () => {
     await activate();
     buttonNamed('Couper')!.click();
     expect(live.stop).toHaveBeenCalled();
+  });
+
+  describe('enregistrement (B5)', () => {
+    it('REC n’apparaît qu’avec l’entrée active, et lance la prise', async () => {
+      expect(buttonNamed('REC')).toBeUndefined();
+      await activate();
+      const rec = buttonNamed('REC')!;
+      expect(rec.getAttribute('aria-pressed')).toBe('false');
+      rec.click();
+      expect(recording.toggle).toHaveBeenCalled();
+    });
+
+    it('pendant la prise : bouton Arrêter, durée, et choix du son verrouillé', async () => {
+      await activate();
+      recording.status.set('recording');
+      recording.elapsed.set(65);
+      await fixture.whenStable();
+      const stop = buttonNamed('Arrêter')!;
+      expect(stop.getAttribute('aria-pressed')).toBe('true');
+      expect(query('.rec-time')?.textContent).toContain('1:05');
+      expect(query<HTMLSelectElement>('.source select')!.disabled).toBe(true);
+    });
+
+    it('le choix « son brut » est transmis au service', async () => {
+      await activate();
+      const select = query<HTMLSelectElement>('.source select')!;
+      select.value = 'dry';
+      select.dispatchEvent(new Event('change'));
+      expect(recording.setSource).toHaveBeenCalledWith('dry');
+    });
+
+    it('prévient que la prise ne sera pas calée à une autre vitesse ou avec une boucle', async () => {
+      await activate();
+      expect(query('.record + .warning')).toBeNull();
+      const store = TestBed.inject(StudioStore);
+      store.setPlaybackRate(0.8);
+      await fixture.whenStable();
+      expect(fixture.componentInstance.placementWarning()).toContain('Vitesse');
+      store.setPlaybackRate(1);
+      store.setLoop(5, 10, 60);
+      await fixture.whenStable();
+      expect(fixture.componentInstance.placementWarning()).toContain('Boucle');
+    });
+
+    it('liste les prises, même entrée coupée, et les envoie à la bibliothèque avec le titre du morceau', async () => {
+      fixture.componentRef.setInput('songTitle', 'Take It To The Limit');
+      recording.takes.set([take()]);
+      await fixture.whenStable();
+      expect(query('.take-name')?.textContent).toContain('Prise 1');
+      expect(query('.take-name small')?.textContent).toContain('1:15 · avec effets');
+
+      buttonNamed('Enregistrer Prise 1 dans la bibliothèque')!.click();
+      expect(recording.saveTake).toHaveBeenCalledWith('take-1', 'Take It To The Limit');
+      buttonNamed('Retirer Prise 1 du studio')!.click();
+      expect(recording.removeTake).toHaveBeenCalledWith('take-1');
+    });
+
+    it('montre l’envoi en cours, la réussite et l’erreur d’une prise', async () => {
+      recording.takes.set([take({ save: 'saving', progress: 40 })]);
+      await fixture.whenStable();
+      const save = query<HTMLButtonElement>('.take .save')!;
+      expect(save.textContent).toContain('40 %');
+      expect(save.disabled).toBe(true);
+
+      recording.takes.set([take({ save: 'saved' })]);
+      await fixture.whenStable();
+      expect(query('.take .save')?.textContent).toContain('Dans la bibliothèque');
+
+      recording.takes.set([take({ save: 'error', error: 'Envoi impossible.' })]);
+      await fixture.whenStable();
+      expect(query('.take [role="alert"]')?.textContent).toContain('Envoi impossible');
+      expect(query<HTMLButtonElement>('.take .save')!.disabled).toBe(false);
+    });
   });
 
   it('affiche la latence de sortie quand le navigateur la donne', async () => {

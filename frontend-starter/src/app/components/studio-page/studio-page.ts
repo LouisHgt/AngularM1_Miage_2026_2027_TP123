@@ -18,6 +18,7 @@ import { SpectrumComponent } from '../spectrum/spectrum';
 import { VuMeterComponent } from '../vu-meter/vu-meter';
 import { OutputAnalysisService } from '../../shared/services/output-analysis.service';
 import { LiveInputService } from '../../shared/services/live-input.service';
+import { RecordingService } from '../../shared/services/recording.service';
 import { LIVE_INPUT_ID } from '../../shared/models/live-input.model';
 import { LiveInputPanelComponent } from '../live-input-panel/live-input-panel';
 import { trackPan, trackVolume } from '../../shared/models/mixer-state.model';
@@ -39,6 +40,7 @@ export class StudioPageComponent {
   /** Niveaux et spectre du mix (B3), lus par les vu-mètres et l'analyseur de spectre. */
   readonly output = inject(OutputAnalysisService);
   private readonly liveInput = inject(LiveInputService);
+  private readonly recording = inject(RecordingService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
 
@@ -108,7 +110,9 @@ export class StudioPageComponent {
     this.destroyRef.onDestroy(() => this.stemSeparation.dispose());
     this.destroyRef.onDestroy(() => {
       this.engine.stop();
-      // Quitter le studio coupe le micro : le voyant d'enregistrement du navigateur s'éteint.
+      // Quitter le studio arrête la prise en cours (jetée) et coupe le micro : le voyant
+      // d'enregistrement du navigateur s'éteint. Les prises non envoyées sont oubliées.
+      this.recording.reset();
       this.liveInput.stop();
       this.studio.clear();
     });

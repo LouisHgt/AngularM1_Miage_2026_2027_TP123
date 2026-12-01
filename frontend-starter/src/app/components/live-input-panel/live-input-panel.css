@@ -102,6 +102,89 @@ select {
   border: 1px solid #d9a3a3;
 }
 
+/* --- Enregistrement (B5) --- */
+
+.record {
+  padding-top: 0.35rem;
+  border-top: 1px solid #e1ebe7;
+}
+
+.rec {
+  padding: 0.4rem 0.8rem;
+  background: #ffffff;
+  color: #b3261e;
+  border: 1px solid #b3261e;
+  font-weight: 700;
+}
+
+.rec.on {
+  background: #b3261e;
+  color: #ffffff;
+}
+
+.source {
+  margin: 0;
+  flex: 0 1 9rem;
+}
+
+.rec-time {
+  color: #b3261e;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+
+.takes h3 {
+  margin: 0.2rem 0 0.3rem;
+  font-size: 0.9rem;
+}
+
+.takes ul {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.take {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+.take-name {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.take-name small {
+  display: block;
+  color: #61756f;
+}
+
+.take button {
+  padding: 0.3rem 0.55rem;
+  font-size: 0.8rem;
+}
+
+.take .save.saved {
+  background: #e6f4ef;
+  color: #1d755e;
+  opacity: 1;
+}
+
+.take .remove {
+  background: #ffffff;
+  color: #9b2c2c;
+  border: 1px solid #d9a3a3;
+}
+
+.take .error {
+  flex-basis: 100%;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
