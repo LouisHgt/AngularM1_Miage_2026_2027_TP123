@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MilkdropVisualizer, VISUALIZER_LOADER, VisualizerLibrary, WEBGL2_SUPPORT } from '../audio/visualizer';
 import { AudioContextService } from './audio-context.service';
+import { LiveInputService } from './live-input.service';
 import { AUTO_CYCLE_MS, MusicVisualizerService, PRESET_BLEND_SECONDS } from './music-visualizer.service';
 import { PlaybackEngineService } from './playback-engine.service';
 
@@ -19,6 +20,8 @@ describe('MusicVisualizerService', () => {
   let service: MusicVisualizerService;
   let output: ReturnType<typeof signal<AudioNode | null>>;
   let isPlaying: ReturnType<typeof signal<boolean>>;
+  let liveStatus: ReturnType<typeof signal<string>>;
+  let monitoring: ReturnType<typeof signal<boolean>>;
   let visualizer: ReturnType<typeof fakeVisualizer>;
   let library: VisualizerLibrary;
   let load: ReturnType<typeof vi.fn>;
@@ -44,6 +47,8 @@ describe('MusicVisualizerService', () => {
     vi.stubGlobal('devicePixelRatio', 1);
     output = signal<AudioNode | null>(null);
     isPlaying = signal(false);
+    liveStatus = signal('off');
+    monitoring = signal(false);
     visualizer = fakeVisualizer();
     library = { create: vi.fn(() => visualizer), presets };
     load = vi.fn(async () => library);
@@ -52,6 +57,7 @@ describe('MusicVisualizerService', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: PlaybackEngineService, useValue: { output, isPlaying } },
+        { provide: LiveInputService, useValue: { status: liveStatus, monitoring } },
         { provide: AudioContextService, useValue: { getOrCreate: () => context } },
         { provide: VISUALIZER_LOADER, useValue: load },
         { provide: WEBGL2_SUPPORT, useValue: () => webgl2 },
@@ -130,18 +136,51 @@ describe('MusicVisualizerService', () => {
   });
 
   it('change de preset tout seul pendant la lecture seulement', async () => {
+    isPlaying.set(true);
     await service.attach(canvas());
     nextFrame(1000);
     nextFrame(1000 + AUTO_CYCLE_MS);
-    expect(service.presetName()).toBe('Aurore'); // À l'arrêt : on garde le visuel.
-
-    isPlaying.set(true);
-    nextFrame(1000 + AUTO_CYCLE_MS + 16);
     expect(service.presetName()).toBe('Braise');
 
     service.toggleAutoCycle();
     nextFrame(1000 + 3 * AUTO_CYCLE_MS);
     expect(service.presetName()).toBe('Braise');
+  });
+
+  it('le temps passé en pause ne compte pas pour le changement automatique', async () => {
+    isPlaying.set(true);
+    await service.attach(canvas());
+    nextFrame(1000);
+    nextFrame(1000 + AUTO_CYCLE_MS / 2);
+    isPlaying.set(false);
+    nextFrame(1000 + 5 * AUTO_CYCLE_MS); // longue pause
+    expect(service.presetName()).toBe('Aurore');
+
+    isPlaying.set(true);
+    nextFrame(1000 + 5 * AUTO_CYCLE_MS + 16);
+    expect(service.presetName()).toBe('Aurore'); // il restait la moitié du délai
+    nextFrame(1000 + 5 * AUTO_CYCLE_MS + AUTO_CYCLE_MS / 2 + 16);
+    expect(service.presetName()).toBe('Braise');
+  });
+
+  it('au repos (aucun son), continue de dessiner : le visuel redevient calme sans se figer', async () => {
+    await service.attach(canvas());
+    nextFrame(1000);
+    nextFrame(5000);
+    nextFrame(60_000);
+    expect(visualizer.render).toHaveBeenCalledTimes(3);
+    expect(service.playing()).toBe(false);
+  });
+
+  it('sait quand du son passe : lecture, ou entrée live ouverte et écoutée', () => {
+    expect(service.playing()).toBe(false);
+    isPlaying.set(true);
+    expect(service.playing()).toBe(true);
+    isPlaying.set(false);
+    liveStatus.set('on');
+    expect(service.playing()).toBe(false); // entrée ouverte mais pas écoutée
+    monitoring.set(true);
+    expect(service.playing()).toBe(true);
   });
 
   it('reprendre le canvas arrête l’animation et débranche le son', async () => {
@@ -165,6 +204,26 @@ describe('MusicVisualizerService', () => {
     await attaching;
     expect(library.create).not.toHaveBeenCalled();
     expect(service.status()).toBe('off');
+  });
+
+  it('met en plein écran l’élément qui contient le canvas, et suit son état', async () => {
+    const host = document.createElement('div');
+    const element = canvas();
+    host.append(element);
+    const request = vi.fn(async () => undefined);
+    host.requestFullscreen = request;
+    await service.attach(element);
+
+    service.toggleFullscreen();
+    expect(request).toHaveBeenCalled();
+
+    Object.defineProperty(document, 'fullscreenElement', { value: host, configurable: true });
+    service.syncFullscreen();
+    expect(service.fullscreen()).toBe(true);
+
+    Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true });
+    service.syncFullscreen();
+    expect(service.fullscreen()).toBe(false);
   });
 
   it('sans WebGL 2, explique pourquoi le visuel est indisponible', async () => {

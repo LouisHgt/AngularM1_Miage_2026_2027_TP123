@@ -10,16 +10,13 @@ describe('VisualizerComponent', () => {
     error: ReturnType<typeof signal<string>>;
     presetName: ReturnType<typeof signal<string>>;
     autoCycle: ReturnType<typeof signal<boolean>>;
+    fullscreen: ReturnType<typeof signal<boolean>>;
+    playing: ReturnType<typeof signal<boolean>>;
     attach: ReturnType<typeof vi.fn>;
     detach: ReturnType<typeof vi.fn>;
-    next: ReturnType<typeof vi.fn>;
-    previous: ReturnType<typeof vi.fn>;
-    toggleAutoCycle: ReturnType<typeof vi.fn>;
+    syncFullscreen: ReturnType<typeof vi.fn>;
   };
-  const button = (label: string) =>
-    [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find(
-      (element) => element.getAttribute('aria-label') === label || element.textContent?.trim() === label,
-    );
+  const element = () => fixture.nativeElement as HTMLElement;
 
   beforeEach(async () => {
     service = {
@@ -27,11 +24,11 @@ describe('VisualizerComponent', () => {
       error: signal(''),
       presetName: signal('Flexi - alien fish pond'),
       autoCycle: signal(true),
+      fullscreen: signal(false),
+      playing: signal(false),
       attach: vi.fn(async () => undefined),
       detach: vi.fn(),
-      next: vi.fn(),
-      previous: vi.fn(),
-      toggleAutoCycle: vi.fn(),
+      syncFullscreen: vi.fn(),
     };
     TestBed.configureTestingModule({ providers: [{ provide: MusicVisualizerService, useValue: service }] });
     fixture = TestBed.createComponent(VisualizerComponent);
@@ -39,33 +36,30 @@ describe('VisualizerComponent', () => {
   });
 
   it('prête son canvas au service, puis le reprend à la destruction', () => {
-    const canvas = (fixture.nativeElement as HTMLElement).querySelector('canvas');
-    expect(service.attach).toHaveBeenCalledWith(canvas);
+    expect(service.attach).toHaveBeenCalledWith(element().querySelector('canvas'));
     fixture.destroy();
     expect(service.detach).toHaveBeenCalled();
   });
 
-  it('montre le preset et les commandes', () => {
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Flexi - alien fish pond');
-    button('Visuel suivant')?.click();
-    button('Visuel précédent')?.click();
-    button('Auto')?.click();
-    expect(service.next).toHaveBeenCalled();
-    expect(service.previous).toHaveBeenCalled();
-    expect(service.toggleAutoCycle).toHaveBeenCalled();
-    expect(button('Auto')?.getAttribute('aria-pressed')).toBe('true');
+  it('en fond du studio, ne montre aucune commande par-dessus le visuel', () => {
+    expect(element().querySelector('app-visualizer-controls')).toBeNull();
   });
 
-  it('affiche le chargement, puis l’erreur éventuelle', async () => {
-    service.status.set('loading');
+  it('en plein écran, affiche ses commandes par-dessus le visuel', async () => {
+    service.fullscreen.set(true);
     await fixture.whenStable();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Chargement du visuel');
+    expect(element().querySelector('app-visualizer-controls.hud')?.textContent).toContain('Flexi - alien fish pond');
+  });
 
-    service.status.set('unsupported');
-    service.error.set('Ce navigateur ne sait pas faire de WebGL 2.');
+  it('sans son, passe au repos (atténué), et revient avec la lecture', async () => {
+    expect(element().classList).toContain('resting');
+    service.playing.set(true);
     await fixture.whenStable();
-    const alert = (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('WebGL 2');
-    expect(button('Visuel suivant')).toBeUndefined();
+    expect(element().classList).not.toContain('resting');
+  });
+
+  it('suit l’entrée et la sortie du plein écran', () => {
+    document.dispatchEvent(new Event('fullscreenchange'));
+    expect(service.syncFullscreen).toHaveBeenCalled();
   });
 });

@@ -958,3 +958,80 @@ Bonus du sujet : un fond animé WebGL qui réagit à la musique, avec butterchur
 - Pourquoi le visuel utilise WebGL plutôt qu'un canvas 2D.
 - Où le visuel prend le son (bus master), et pourquoi il ne le modifie pas.
 - Pourquoi la bibliothèque n'est chargée qu'au premier affichage.
+
+# Rapport d'usage de l'IA - TP6 : refonte de l'interface (studio)
+
+## Outil et modèle
+
+Claude Code (application de bureau), modèle Claude Opus 5.5.
+
+## Objectif
+
+Refaire l'interface et l'ergonomie pour que l'application ressemble à un vrai studio
+(DAW), sans changer son fonctionnement.
+
+## Prompt principal
+
+« lance la refonte complète de l'ux et de l'ui pour le rendre comme un vrai studio ».
+
+## Plan proposé par l'agent
+
+1. Relever les classes, les libellés et les `aria-label` dont dépendent les tests, pour
+   les garder.
+2. Thème sombre : variables CSS et contrôles communs dans `styles.css` ; couleurs des
+   canvas dans un fichier partagé.
+3. Studio en plein écran : transport avec afficheur, règle de temps, pistes colorées,
+   scène, dock, barre d'état.
+4. Panneaux (entrée live, rack d'effets), bibliothèque et pages de compte.
+5. Tests, build, essais dans le navigateur à plusieurs tailles d'écran.
+
+## Vérifications réalisées par l'agent
+
+- `npm test` : 390 tests frontend (+14). `npm run build` passe.
+- Navigateur en 1024 × 768, 1440 × 900 et 375 px, avec une séparation réelle en mode
+  Rapide, pour voir les quatre stems colorés et la progression dans la barre d'état.
+- Erreurs trouvées et corrigées :
+  - la zone des pistes ne s'étirait pas jusqu'en bas. Le sélecteur `.studio > *`,
+    réécrit par l'encapsulation d'Angular, était plus fort que `.workspace` ;
+  - sur téléphone, le nom de l'application chevauchait le menu ;
+  - un test lourd (Spleeter) a dépassé son délai pendant qu'une séparation tournait
+    dans le navigateur. Il passe une fois relancé seul : c'était un effet de la charge
+    de la machine, pas une régression.
+
+## Vérifications réalisées par le binôme
+
+- Rémi a demandé que le visuel soit le fond de tout le studio, plutôt qu'une fenêtre à
+  part, puis qu'il suive le son en pause. L'agent l'a d'abord figé sur sa dernière
+  image ; Rémi a fait remarquer qu'un fond qui réagit au son devrait plutôt revenir à
+  son état de base sans son. Version retenue : au repos, le visuel continue de tourner,
+  calme et atténué (voir REPORT.md).
+- À faire : relecture par Louis, surtout du studio (A1 à A5), et essai sur sa machine
+  et sur l'écran de démo ; plein écran du visuel dans Chrome.
+
+## Erreurs ou propositions rejetées
+
+| Proposition | Décision et raison |
+|---|---|
+| Visuel en fond derrière les pistes | d'abord écartée (lisibilité), puis adoptée à la demande de Rémi : panneaux semi-transparents, formes d'onde sur fond sombre |
+| Flou derrière les panneaux (`backdrop-filter`) | écartée : recalculé à chaque image du visuel, sur tout le studio |
+| Messages sous le titre, comme avant | écartée : la page sautait à chaque message ; une barre d'état fixe |
+| Changer la structure des composants de Louis | écartée : refonte par le template et le CSS, fonctionnement inchangé |
+| Afficher le temps au dixième de seconde | reportée : le format « 0:00 / 5:03 » est vérifié par les tests et lu par les lecteurs d'écran |
+
+## Fichiers modifiés ou créés
+
+| Fichier | Rôle |
+|---|---|
+| `src/styles.css` | thème sombre, variables, contrôles communs |
+| `src/app/shared/utils/studio-theme.ts` | couleurs des canvas |
+| `src/app/shared/utils/timeline-ticks.ts` | graduations de la règle de temps |
+| `src/app/components/timeline-ruler/*` | règle de temps |
+| `src/app/components/studio-page/*` | mise en page du studio, couleurs des pistes, barre d'état |
+| `src/app/components/app/*` | barre de l'application |
+| CSS des autres composants, `angular.json`, `index.html` | thème, Material sombre, titre |
+
+## Ce que chaque membre sait expliquer sans l'agent
+
+- Comment le thème passe par des variables CSS, et pourquoi les canvas ont leurs couleurs à part.
+- Comment une piste reçoit sa couleur (`--track-color`) et comment la forme d'onde la lit.
+- Comment la règle de temps choisit l'écart entre ses repères.

@@ -1,0 +1,64 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.ruler {
+  position: relative;
+  height: 26px;
+  overflow: hidden;
+  background: var(--ruler-bg, var(--panel-2));
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  user-select: none;
+}
+
+.tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 5px;
+  background: var(--line-strong);
+}
+
+.tick.major {
+  height: 10px;
+  background: var(--text-3);
+}
+
+.label {
+  position: absolute;
+  bottom: 11px;
+  left: 4px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  white-space: nowrap;
+}
+
+.loop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgb(251 191 36 / 12%);
+  border-right: 1px solid rgb(251 191 36 / 50%);
+  border-left: 1px solid rgb(251 191 36 / 50%);
+}
+
+.loop.active {
+  background: rgb(251 191 36 / 30%);
+  border-color: var(--amber);
+}
+
+/* Tête de lecture : un triangle au bas de la règle, au-dessus du trait des pistes. */
+.playhead {
+  position: absolute;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  margin-left: -6px;
+  border-top: 8px solid #ffffff;
+  border-right: 6px solid transparent;
+  border-left: 6px solid transparent;
+  pointer-events: none;
+}

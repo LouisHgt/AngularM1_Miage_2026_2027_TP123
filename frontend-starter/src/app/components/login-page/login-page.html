@@ -38,7 +38,7 @@
       <small id="login-password-error" class="error">Le mot de passe est obligatoire.</small>
     }
 
-    <button type="submit" [disabled]="loading()">
+    <button type="submit" class="primary" [disabled]="loading()">
       {{ loading() ? 'Connexion…' : 'Se connecter' }}
     </button>
   </form>

@@ -2,6 +2,7 @@ import { Component, DestroyRef, ElementRef, afterNextRender, inject, input, view
 import { SpectrumSource } from '../../shared/models/audio-levels.model';
 import { fitCanvas, startAnimationLoop } from '../../shared/utils/animation-loop';
 import { frequencyToRatio } from '../../shared/utils/spectrum-bands';
+import { SPECTRUM_COLORS } from '../../shared/utils/studio-theme';
 
 /** Repères de fréquence dessinés sous les barres. */
 export const SPECTRUM_MARKS: ReadonlyArray<{ hz: number; text: string }> = [
@@ -10,7 +11,7 @@ export const SPECTRUM_MARKS: ReadonlyArray<{ hz: number; text: string }> = [
   { hz: 10000, text: '10k' },
 ];
 
-const COLORS = { bar: '#1d755e', top: '#4fb393', mark: '#61756f', grid: '#e1ebe7' };
+const COLORS = SPECTRUM_COLORS;
 
 /**
  * Analyseur de spectre en temps réel (mission B3) : des barres de 30 Hz à 16 kHz
