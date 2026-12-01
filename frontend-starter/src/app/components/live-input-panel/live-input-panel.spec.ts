@@ -20,6 +20,7 @@ function fakeLiveInput() {
     monitorVolume: signal(1),
     inputGain: signal(1),
     latencyMs: signal<number | null>(null),
+    inputLatency: signal(0),
     start: vi.fn(async () => undefined),
     stop: vi.fn(),
     selectDevice: vi.fn(async () => undefined),
@@ -44,6 +45,9 @@ function fakeRecording() {
     setSource: vi.fn(),
     saveTake: vi.fn(),
     removeTake: vi.fn(),
+    calibrationMs: signal(0),
+    nudgeTake: vi.fn(),
+    resetNudge: vi.fn(),
   };
 }
 
@@ -51,7 +55,9 @@ const take = (change: Partial<Take> = {}): Take => ({
   id: 'take-1',
   name: 'Prise 1',
   duration: 75,
-  offset: 10,
+  startAt: 10,
+  recordedRate: 1,
+  nudgeMs: 0,
   source: 'wet',
   blob: new Blob(),
   save: 'unsaved',
@@ -238,17 +244,48 @@ describe('LiveInputPanelComponent', () => {
       expect(recording.setSource).toHaveBeenCalledWith('dry');
     });
 
-    it('prévient que la prise ne sera pas calée à une autre vitesse ou avec une boucle', async () => {
+    it('prévient qu’avec une boucle, seul le premier passage de la prise sera calé', async () => {
       await activate();
       expect(query('.record + .warning')).toBeNull();
       const store = TestBed.inject(StudioStore);
-      store.setPlaybackRate(0.8);
-      await fixture.whenStable();
-      expect(fixture.componentInstance.placementWarning()).toContain('Vitesse');
-      store.setPlaybackRate(1);
       store.setLoop(5, 10, 60);
       await fixture.whenStable();
       expect(fixture.componentInstance.placementWarning()).toContain('Boucle');
+    });
+
+    it('explique que la prise n’aura ni la vitesse ni la tonalité du morceau', async () => {
+      await activate();
+      expect(query('.notice')).toBeNull();
+      const store = TestBed.inject(StudioStore);
+      store.setPlaybackRate(0.8);
+      store.setSemitones(-2);
+      await fixture.whenStable();
+      const notice = query('.notice')?.textContent ?? '';
+      expect(notice).toContain('vitesse 80 %');
+      expect(notice).toContain('tonalité -2');
+      expect(notice).toContain('sans ces réglages');
+      expect(fixture.componentInstance.placementWarning()).toBe('');
+    });
+
+    it('décale une prise plus tôt ou plus tard, et la remet à 0', async () => {
+      recording.takes.set([take({ nudgeMs: 20 })]);
+      await fixture.whenStable();
+      buttonNamed('Avancer Prise 1 de 10 ms')!.click();
+      expect(recording.nudgeTake).toHaveBeenCalledWith('take-1', -10);
+      buttonNamed('Retarder Prise 1 de 10 ms')!.click();
+      expect(recording.nudgeTake).toHaveBeenCalledWith('take-1', 10);
+      const value = query<HTMLButtonElement>('.nudge-value')!;
+      expect(value.textContent).toContain('+20 ms');
+      value.click();
+      expect(recording.resetNudge).toHaveBeenCalledWith('take-1');
+    });
+
+    it('indique la vitesse d’une prise enregistrée au ralenti, et le décalage des prochaines prises', async () => {
+      recording.takes.set([take({ recordedRate: 0.8 })]);
+      recording.calibrationMs.set(-30);
+      await fixture.whenStable();
+      expect(query('.take-name small')?.textContent).toContain('à 80 %');
+      expect(query('.calibration')?.textContent).toContain('−30 ms');
     });
 
     it('liste les prises, même entrée coupée, et les envoie à la bibliothèque avec le titre du morceau', async () => {
@@ -287,5 +324,9 @@ describe('LiveInputPanelComponent', () => {
     live.latencyMs.set(42);
     await fixture.whenStable();
     expect(query('.latency')?.textContent).toContain('42 ms');
+    expect(query('.latency')?.textContent).not.toContain('entrée');
+    live.inputLatency.set(0.012);
+    await fixture.whenStable();
+    expect(query('.latency')?.textContent).toContain('entrée 12 ms');
   });
 });

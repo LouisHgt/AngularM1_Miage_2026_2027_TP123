@@ -28,6 +28,7 @@ import { MusicVisualizerService } from '../../shared/services/music-visualizer.s
 import { trackPan, trackVolume } from '../../shared/models/mixer-state.model';
 import { formatPan, formatRate, formatSemitones, formatVolume } from '../../shared/utils/mixer-format';
 import { MIN_LOOP_LENGTH } from '../../shared/utils/loop-region';
+import { trackSpan, trackStart } from '../../shared/utils/track-timing';
 
 @Component({
   imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent, SpectrumComponent, VuMeterComponent, LiveInputPanelComponent, VisualizerComponent, VisualizerControlsComponent, TimelineRulerComponent],
@@ -269,6 +270,10 @@ export class StudioPageComponent {
   hasStems(): boolean {
     return this.studio.tracks().some((track) => track.kind === 'stem');
   }
+
+  /** Position et étendue de chaque piste sur le morceau (une prise peut commencer plus tard). */
+  readonly trackStart = trackStart;
+  readonly trackSpan = trackSpan;
 
   readonly formatVolume = formatVolume;
   readonly formatPan = formatPan;

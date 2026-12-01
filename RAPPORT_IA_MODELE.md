@@ -866,6 +866,12 @@ test backend du format `audio/webm`.
 
 - Prise réelle au micro puis à la guitare, au casque : la prise tombe en place sur le
   morceau à l'oreille, et l'envoi à la bibliothèque fonctionne.
+- Deux corrections demandées ensuite par Rémi : la prise arrivait un peu en retard, et une
+  prise faite au ralenti ou transposée gardait ces réglages à la relecture. L'agent a
+  fait de la prise une piste « libre » (position et vitesse d'enregistrement), jouée par
+  le moteur sans Signalsmith, ajouté la latence d'entrée annoncée par Chrome et un
+  décalage manuel par pas de 10 ms, reporté sur les prises suivantes. Vérifié avec
+  l'entrée simulée : à +12 demi-tons, la prise reste à 330 Hz (mesuré : 328 Hz).
 
 ## Erreurs ou propositions rejetées
 

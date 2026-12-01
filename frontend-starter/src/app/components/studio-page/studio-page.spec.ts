@@ -407,6 +407,24 @@ describe('StudioPageComponent', () => {
       expect(component.trackColor(track('recording', 'Prise 1'))).toBe('var(--track-take)');
     });
 
+    it('dessine une prise à sa position sur le morceau, sur la durée qu’elle y occupe', async () => {
+      await openStudio();
+      component.studio.addTrack({
+        id: 'prise',
+        name: 'Prise 1',
+        kind: 'recording',
+        buffer: { ...BUFFER, duration: 10 } as AudioBuffer,
+        startAt: 12,
+        recordedRate: 0.5,
+      });
+      fixture.detectChanges();
+      const waveforms = fixture.debugElement.queryAll((node) => node.name === 'app-waveform');
+      const take = waveforms.at(-1)!.componentInstance;
+      expect(take.start()).toBe(12);
+      expect(take.span()).toBe(5); // 10 s enregistrées à 50 % couvrent 5 s du morceau
+      expect(waveforms[0].componentInstance.start()).toBe(0);
+    });
+
     it('affiche une règle de temps au-dessus des pistes et une barre d’état', async () => {
       await openStudio();
       expect(element().querySelector('app-timeline-ruler')).not.toBeNull();
