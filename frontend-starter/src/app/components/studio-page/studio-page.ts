@@ -22,13 +22,14 @@ import { RecordingService } from '../../shared/services/recording.service';
 import { LIVE_INPUT_ID } from '../../shared/models/live-input.model';
 import { LiveInputPanelComponent } from '../live-input-panel/live-input-panel';
 import { VisualizerComponent } from '../visualizer/visualizer';
+import { TimelineRulerComponent } from '../timeline-ruler/timeline-ruler';
 import { MusicVisualizerService } from '../../shared/services/music-visualizer.service';
 import { trackPan, trackVolume } from '../../shared/models/mixer-state.model';
 import { formatPan, formatRate, formatSemitones, formatVolume } from '../../shared/utils/mixer-format';
 import { MIN_LOOP_LENGTH } from '../../shared/utils/loop-region';
 
 @Component({
-  imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent, SpectrumComponent, VuMeterComponent, LiveInputPanelComponent, VisualizerComponent],
+  imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent, SpectrumComponent, VuMeterComponent, LiveInputPanelComponent, VisualizerComponent, TimelineRulerComponent],
   host: { '(document:keydown.space)': 'onSpace($event)' },
   templateUrl: './studio-page.html',
   styleUrl: './studio-page.css',
@@ -141,6 +142,22 @@ export class StudioPageComponent {
     }
     const separator = track.name.lastIndexOf(' — ');
     return separator >= 0 ? track.name.slice(separator + 3) : track.name;
+  }
+
+  /**
+   * Couleur de la piste (bord de l'en-tête et forme d'onde), comme dans un vrai
+   * studio : une couleur par stem, une pour l'original, une pour les prises.
+   */
+  trackColor(track: StudioTrack): string {
+    if (track.kind === 'original') {
+      return 'var(--track-original)';
+    }
+    if (track.kind === 'recording') {
+      return 'var(--track-take)';
+    }
+    const name = this.shortName(track).toLowerCase();
+    const stem = STEM_COLORS.find(([part]) => name.includes(part));
+    return stem ? stem[1] : 'var(--track-other)';
   }
 
   kindLabel(track: StudioTrack): string {
@@ -336,6 +353,14 @@ export class StudioPageComponent {
       });
   }
 }
+
+/** Couleur de chaque stem, reconnu à son nom (voir `StemSeparationService`). */
+const STEM_COLORS: ReadonlyArray<[string, string]> = [
+  ['voix', 'var(--track-voice)'],
+  ['batterie', 'var(--track-drums)'],
+  ['basse', 'var(--track-bass)'],
+  ['autre', 'var(--track-other)'],
+];
 
 function navigationTitle(router: Router): string | null {
   const fromNavigation = router.currentNavigation()?.extras.state?.['title'];

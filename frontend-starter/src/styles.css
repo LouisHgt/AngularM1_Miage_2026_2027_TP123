@@ -1,42 +1,421 @@
+/*
+ * Thème « studio » : interface sombre, comme une station audio, pour que les
+ * formes d'onde, les vu-mètres et le visuel ressortent. Toutes les couleurs
+ * passent par les variables ci-dessous ; les composants n'en codent pas en dur.
+ */
 :root {
-  font-family: Inter, system-ui, sans-serif;
-  color: #17312a;
-  background: #f3f7f5;
+  color-scheme: dark;
+
+  /* Fonds, du plus profond au plus en relief. */
+  --bg: #0d0f13;
+  --bg-elev: #121419;
+  --panel: #16191f;
+  --panel-2: #1c2027;
+  --panel-3: #252a33;
+  --panel-hover: #2e3440;
+  --line: #282d36;
+  --line-strong: #3a414d;
+
+  /* Textes (contraste AA sur --panel : 15:1, 8:1, 4,9:1). */
+  --text: #e6e9ef;
+  --text-2: #a8b0be;
+  --text-3: #7f8898;
+
+  /* Couleurs de fonction. */
+  --accent: #34d399;
+  --accent-strong: #10b981;
+  --accent-ink: #04261a;
+  --accent-soft: rgb(52 211 153 / 14%);
+  --rec: #f43f5e;
+  --rec-ink: #ffffff;
+  --rec-soft: rgb(244 63 94 / 16%);
+  --amber: #fbbf24;
+  --amber-ink: #2b1d00;
+  --amber-soft: rgb(251 191 36 / 16%);
+  --blue: #60a5fa;
+  --blue-ink: #04172e;
+  --danger: #dc2626;
+  --danger-ink: #ffffff;
+  --error-text: #fca5a5;
+  --warn-text: #fcd34d;
+  --success-text: #6ee7b7;
+  --info-text: #93c5fd;
+
+  /* Couleurs des pistes (bord de l'en-tête et forme d'onde). */
+  --track-original: #60a5fa;
+  --track-voice: #f472b6;
+  --track-drums: #fbbf24;
+  --track-bass: #a78bfa;
+  --track-other: #22d3ee;
+  --track-take: #fb7185;
+
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --font: Inter, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
 }
 
-* { box-sizing: border-box; }
-body { margin: 0; }
-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 5vw; color: white; background: #123d32; }
-header small { opacity: 0.7; }
-nav { display: flex; gap: 1rem; }
-a { color: #1d755e; }
-header a { color: white; }
-main { max-width: 1050px; margin: 2rem auto; padding: 0 1rem; }
-.hero { margin-bottom: 1rem; padding: 2rem; color: white; background: linear-gradient(120deg, #123d32, #276c57); border-radius: 20px; }
-.eyebrow { letter-spacing: 0.15em; font-size: 0.75rem; }
-.grid { display: grid; grid-template-columns: 1fr 2fr; gap: 1rem; }
-.card { padding: 1.3rem; background: white; border-radius: 16px; box-shadow: 0 8px 25px #17312a14; }
-.card form, label { display: grid; gap: 0.4rem; }
-label { margin: 0.8rem 0; }
-input { padding: 0.75rem; border: 1px solid #b8cbc5; border-radius: 8px; }
-button { padding: 0.7rem 1rem; color: white; background: #1d755e; border: 0; border-radius: 8px; cursor: pointer; }
-button:disabled { opacity: 0.45; }
-.row, .track, .pager { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.track { padding: 0.8rem 0; border-bottom: 1px solid #e1ebe7; }
-.track small { display: block; color: #61756f; }
-.pager { margin: 1rem 0; }
-audio { width: 100%; }
-.error { color: #a33; }
-.info { color: #1d4f75; }
-.success { color: #1d755e; }
-.link-button { padding: 0; color: white; background: none; text-decoration: underline; font: inherit; }
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+}
+
+a {
+  color: var(--accent);
+}
+
+a:hover {
+  color: #6ee7b7;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+::selection {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+/* Barres de défilement discrètes, dans le ton des panneaux. */
+* {
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+/* --- Mise en page des pages simples (bibliothèque, compte) ------------- */
+
+main {
+  max-width: 1120px;
+  margin: 1.5rem auto 2rem;
+  padding: 0 1rem;
+}
+
+/* Le studio prend toute la fenêtre, sans marge ni largeur maximale. */
+main:has(.studio) {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hero {
+  margin-bottom: 1rem;
+  padding: 1.4rem 1.6rem;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgb(52 211 153 / 18%), transparent 55%),
+    radial-gradient(90% 120% at 100% 100%, rgb(96 165 250 / 14%), transparent 60%),
+    var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.hero h1 {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 1.7rem;
+}
+
+.hero p {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 1rem;
+}
+
+.card {
+  padding: 1.2rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.card h1,
+.card h2 {
+  margin-top: 0;
+}
+
+.card h2 {
+  font-size: 1.05rem;
+}
+
+.card form,
+label {
+  display: grid;
+  gap: 0.35rem;
+}
+
+label {
+  margin: 0.7rem 0;
+  color: var(--text-2);
+  font-size: 0.88rem;
+}
+
+/* --- Contrôles ------------------------------------------------------- */
+
+input,
+select,
+textarea {
+  padding: 0.6rem 0.7rem;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+input:hover,
+select:hover {
+  border-color: #4a5260;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--accent);
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--rec);
+}
+
+input[type='file'] {
+  padding: 0.45rem;
+}
+
+input[type='file']::file-selector-button {
+  margin-right: 0.7rem;
+  padding: 0.35rem 0.7rem;
+  color: var(--text);
+  background: var(--panel-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  cursor: pointer;
+}
+
+select {
+  padding-right: 1.8rem;
+  cursor: pointer;
+}
+
+option {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+/* Bouton par défaut : neutre, en relief. `.primary` pour l'action principale. */
+button {
+  padding: 0.5rem 0.9rem;
+  color: var(--text);
+  background: var(--panel-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+
+button:hover:not(:disabled) {
+  background: var(--panel-hover);
+  border-color: #4a5260;
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+button.primary,
+.button-primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled),
+.button-primary:hover {
+  color: var(--accent-ink);
+  background: #6ee7b7;
+  border-color: #6ee7b7;
+}
+
+button.danger,
+.danger-button {
+  color: var(--danger-ink);
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+button.danger:hover:not(:disabled),
+.danger-button:hover:not(:disabled) {
+  background: #ef4444;
+  border-color: #ef4444;
+}
+
+/* Lien qui a l'air d'un bouton. */
+.button-primary {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+progress {
+  height: 6px;
+  overflow: hidden;
+  background: var(--panel-3);
+  border: 0;
+  border-radius: 3px;
+  accent-color: var(--accent);
+}
+
+progress::-webkit-progress-bar {
+  background: var(--panel-3);
+}
+
+progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+progress::-moz-progress-bar {
+  background: var(--accent);
+}
+
+.row,
+.track,
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.track {
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.track small {
+  display: block;
+  color: var(--text-3);
+}
+
+.pager {
+  margin: 1rem 0 0;
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+audio {
+  width: 100%;
+  margin-top: 0.6rem;
+  color-scheme: dark;
+}
+
+.error {
+  color: var(--error-text);
+}
+
+.info {
+  color: var(--info-text);
+}
+
+.success {
+  color: var(--success-text);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 
 @media (max-width: 720px) {
-  header, .grid { display: block; }
-  nav { margin-top: 1rem; }
-  .grid .card { margin-bottom: 1rem; }
+  .grid {
+    display: block;
+  }
+
+  .grid .card {
+    margin-bottom: 1rem;
+  }
 }
 
-/* Angular Material SnackBar variants (NotificationService) */
-.snack-success { --mat-snack-bar-container-color: #1d755e; --mat-snack-bar-supporting-text-color: white; --mat-snack-bar-button-color: #e6f4ef; }
-.snack-error { --mat-snack-bar-container-color: #8b1d1d; --mat-snack-bar-supporting-text-color: white; --mat-snack-bar-button-color: #ffe0e0; }
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+/* --- Angular Material (thème sombre) --------------------------------- */
+
+.cdk-overlay-container {
+  font-family: var(--font);
+}
+
+.mat-mdc-dialog-container {
+  --mat-dialog-container-color: var(--panel-2);
+  --mat-dialog-subhead-color: var(--text);
+  --mat-dialog-supporting-text-color: var(--text-2);
+  --mat-dialog-container-shape: var(--radius-lg);
+}
+
+/* Barres de notification (NotificationService). */
+.snack-success {
+  --mat-snack-bar-container-color: #064e3b;
+  --mat-snack-bar-supporting-text-color: #ecfdf5;
+  --mat-snack-bar-button-color: #6ee7b7;
+}
+
+.snack-error {
+  --mat-snack-bar-container-color: #7f1d1d;
+  --mat-snack-bar-supporting-text-color: #fef2f2;
+  --mat-snack-bar-button-color: #fecaca;
+}

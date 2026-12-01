@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { METER_COLORS } from '../../shared/utils/studio-theme';
 import { LevelSource, METER_FLOOR_DB, StereoLevels } from '../../shared/models/audio-levels.model';
 import { CLIP_LED_MS, VuMeterComponent } from './vu-meter';
 
@@ -104,7 +105,7 @@ describe('VuMeterComponent', () => {
   it('dessine une barre plus longue pour un son plus fort', () => {
     const levelWidth = () =>
       context.rects
-        .filter((rect) => rect.y === 0 && rect.x < 100 && rect.color !== '#e1ebe7' && rect.color !== '#17312a')
+        .filter((rect) => rect.y === 0 && rect.x < 100 && rect.color !== METER_COLORS.track && rect.color !== METER_COLORS.peak)
         .reduce((total, rect) => total + rect.width, 0);
 
     current = level(-40, -40);

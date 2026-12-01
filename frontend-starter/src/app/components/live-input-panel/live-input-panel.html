@@ -8,7 +8,7 @@
 
   @if (!isOn()) {
     <p class="hint">Guitare sur une carte son, ou micro. Le navigateur demandera l’autorisation.</p>
-    <button type="button" class="start" (click)="start()" [disabled]="isStarting()">
+    <button type="button" class="start primary" (click)="start()" [disabled]="isStarting()">
       {{ isStarting() ? 'Autorisation en attente…' : '🎙 Activer l’entrée' }}
     </button>
   } @else {

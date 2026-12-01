@@ -2,6 +2,7 @@ import { Component, DestroyRef, ElementRef, afterNextRender, inject, input, view
 import { ChannelLevel, LevelSource, METER_FLOOR_DB } from '../../shared/models/audio-levels.model';
 import { startAnimationLoop, fitCanvas } from '../../shared/utils/animation-loop';
 import { PeakHold, dbToRatio, holdPeak, isClipping, smoothLevel } from '../../shared/utils/audio-levels';
+import { METER_COLORS } from '../../shared/utils/studio-theme';
 
 /** Le témoin de saturation reste allumé ce temps après le dernier dépassement. */
 export const CLIP_LED_MS = 1500;
@@ -9,14 +10,7 @@ export const CLIP_LED_MS = 1500;
 export const WARN_DB = -12;
 export const DANGER_DB = -3;
 
-const COLORS = {
-  track: '#e1ebe7',
-  safe: '#1d755e',
-  warn: '#d99a00',
-  danger: '#c62828',
-  peak: '#17312a',
-  ledOff: '#c9d6d2',
-};
+const COLORS = METER_COLORS;
 
 interface ChannelState {
   shown: number;
