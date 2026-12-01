@@ -1204,3 +1204,90 @@ shaders) à partir du son.
   il vaut mieux le couper pendant un enregistrement.
 - Les presets sont ceux du pack « minimal » de `butterchurn-presets` (licence MIT). Les
   packs complets pèsent plusieurs mégaoctets.
+
+## Refonte de l'interface — un vrai studio
+
+### Objectif
+
+Donner à l'application l'allure et l'ergonomie d'une station audio (DAW), au lieu
+d'un site web aux cartes blanches : interface sombre, studio en plein écran, pistes
+colorées, règle de temps, transport compact, barre d'état.
+
+### Ce qui change pour l'utilisateur
+
+- **Thème sombre** sur tout le site. Les formes d'onde, les vu-mètres et le visuel
+  ressortent mieux, et l'œil fatigue moins pendant une longue session. Toutes les
+  couleurs sont des variables CSS (`styles.css`), et les composants n'en codent plus en dur.
+- **Barre de l'application** fine et collée en haut, au nom de **WebJam Studio** (le
+  nom du projet ; l'ancien nom venait du starter). Le lien de la page en cours est
+  surligné. Sur téléphone, seul le logo reste.
+- **Studio en plein écran**, sur toute la largeur et toute la hauteur de la fenêtre :
+  - barre du morceau : retour, titre, séparation IA ;
+  - **transport** sur une ligne : ⏹ ▶, **afficheur LCD** du temps, boucle A–B,
+    vitesse et tonalité, spectre et vu-mètres, volume général, ✦ Visuel ;
+  - **pistes** : une **règle de temps** cliquable au-dessus (graduations, boucle, tête
+    de lecture), et un en-tête par piste avec une **couleur par rôle** (original en
+    bleu, voix en rose, batterie en jaune, basse en violet, autres en cyan, prises en
+    rouge). La forme d'onde reprend la couleur de sa piste ;
+  - **scène animée** (bonus) à droite des pistes, ou dessous sur un écran moyen ;
+  - **dock** : entrée live et rack d'effets. Les effets sont des modules de rack, avec un
+    voyant d'alimentation et un câble entre deux modules ;
+  - **barre d'état** : progression de la séparation, brouillon, préparation et messages
+    de boucle (avant, une ligne de messages apparaissait et disparaissait sous le titre,
+    et faisait sauter la page), avec un rappel des raccourcis.
+- **Boutons** : neutres par défaut, l'action principale en vert (Séparer, Activer
+  l'entrée, Envoyer, Se connecter), mute en jaune, solo en bleu, REC en rouge (il pulse
+  pendant la prise).
+- **Bibliothèque et compte** dans le même thème : lignes de morceaux façon navigateur
+  de fichiers, cartes de connexion et d'inscription étroites et centrées.
+
+### Choix techniques
+
+- **Rien n'a changé dans le fonctionnement** : services, store, graphe audio et contrat
+  HTTP sont intacts. La refonte touche les templates, le CSS, et un composant nouveau,
+  `app-timeline-ruler`. Les classes, les libellés et les `aria-label` utilisés par les
+  tests et les lecteurs d'écran sont conservés.
+- `main:has(.studio)` retire la largeur maximale des pages simples : le studio prend
+  toute la fenêtre, sans toucher au routeur.
+- La couleur d'une piste passe par une variable CSS (`--track-color`) posée sur sa
+  ligne. La forme d'onde la lit déjà (elle dessine avec la couleur CSS de son canvas),
+  donc sans modifier son code.
+- Les canvas ne lisent pas les variables CSS : leurs couleurs sont dans
+  `shared/utils/studio-theme.ts`, alignées sur le thème.
+- Angular Material passe à son thème sombre prédéfini (`cyan-orange`) pour la fenêtre
+  de confirmation et les notifications.
+- Contrastes : les trois niveaux de texte font 15:1, 8:1 et 4,9:1 sur le fond des
+  panneaux (AA). Le focus clavier est un anneau vert visible sur tous les contrôles.
+- Écrans : le transport tient sur une ligne dès 1 280 px (mesures plus étroites en
+  dessous de 1 366 px). La scène passe sous les pistes en dessous de 1 200 px, le
+  dock s'empile en dessous de 900 px, et les pistes s'empilent sur téléphone.
+
+### Tests et vérifications
+
+- Nouveaux tests (+14) :
+  - `timeline-ticks.spec.ts` (7) : choix du pas, graduations, positions, format du temps ;
+  - `timeline-ruler.spec.ts` (5) : repères, tête de lecture, boucle, clic pour aller au
+    temps, règle cachée aux lecteurs d'écran ;
+  - `studio-page.spec.ts` (+2) : couleur de chaque piste, règle et barre d'état ;
+  - le test du vu-mètre lit maintenant ses couleurs dans `studio-theme.ts`.
+- `npm test` : 390 tests frontend dans 42 fichiers. `npm run build` passe.
+- Navigateur :
+  - en 1024 × 768, en 1440 × 900 et sur téléphone (375 px) : studio sans défilement de
+    la page sur ordinateur, sans débordement horizontal sur téléphone ;
+  - séparation en mode Rapide : progression dans la barre d'état, quatre stems
+    colorés, l'original coupé ;
+  - rack d'effets de la voix avec un filtre ajouté ;
+  - bibliothèque et connexion.
+- Un défaut trouvé au passage, et corrigé : sur téléphone, le nom de l'application
+  chevauchait le menu.
+
+### Limites
+
+- Un seul thème (sombre). Un thème clair demanderait de dédoubler les variables et
+  les couleurs des canvas.
+- Observé pendant l'essai, sans lien avec la refonte (B2) : pour ce morceau de 5 min,
+  le brouillon de stems ne peut pas être enregistré. Il fait 214 Mo, alors qu'IndexedDB
+  accepte au plus 133 Mo par valeur dans ce navigateur. Les stems restent utilisables
+  dans le studio, et le message s'affiche dans la barre d'état.
+- Le studio a été refait sur l'interface de Louis (A1 à A5). Il doit relire la refonte
+  et la vérifier sur sa machine.

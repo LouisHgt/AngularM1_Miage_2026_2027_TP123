@@ -4,7 +4,7 @@
 
 .live {
   display: grid;
-  gap: 0.45rem;
+  gap: 0.5rem;
 }
 
 .live-header {
@@ -15,127 +15,166 @@
 
 h2 {
   margin: 0;
-  font-size: 1rem;
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .badge {
-  color: #1d755e;
-  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.05rem 0.45rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  font-size: 0.72rem;
   font-weight: 600;
 }
 
 p {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
 }
 
 .hint,
 .chain,
 .latency {
-  color: #3f5a53;
+  color: var(--text-3);
 }
 
 .latency {
-  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
 }
 
 .warning {
-  color: #7a4f00;
+  padding: 0.3rem 0.5rem;
+  color: var(--warn-text);
+  background: var(--amber-soft);
+  border-radius: var(--radius);
 }
 
 .error {
-  color: #b3261e;
+  color: var(--error-text);
 }
 
 .start {
   justify-self: start;
-  padding: 0.5rem 0.9rem;
 }
 
 .row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.7rem;
+  gap: 0.5rem 0.6rem;
 }
 
 .device {
-  margin: 0;
-  flex: 1 1 10rem;
+  flex: 1 1 9rem;
   min-width: 0;
+  margin: 0;
 }
 
 select {
   width: 100%;
-  padding: 0.4rem 0.5rem;
-  border: 1px solid #b8cbc5;
-  border-radius: 8px;
+  padding: 0.38rem 1.6rem 0.38rem 0.5rem;
+  font-size: 0.82rem;
+}
+
+app-vu-meter {
+  --meter-height: 26px;
+  --vu-width: 100px;
+}
+
+.controls {
+  --knob-caption: inline;
 }
 
 .controls button {
   padding: 0.35rem 0.6rem;
+  font-size: 0.8rem;
 }
 
 .toggle {
-  border: 1px solid #9fb8b1;
-  background: #ffffff;
-  color: #173f35;
   font-weight: 700;
 }
 
 .toggle.monitor[aria-pressed='true'] {
-  background: #f2c14e;
-  border-color: #b8860b;
-  color: #3d2c00;
+  color: var(--amber-ink);
+  background: var(--amber);
+  border-color: var(--amber);
 }
 
 .toggle.fx[aria-pressed='true'] {
-  background: #1f6f5c;
-  border-color: #1f6f5c;
-  color: #ffffff;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .stop {
   margin-left: auto;
-  background: #ffffff;
-  color: #9b2c2c;
-  border: 1px solid #d9a3a3;
+  color: var(--error-text);
+  background: transparent;
+  border-color: rgb(252 165 165 / 35%);
 }
 
 /* --- Enregistrement (B5) --- */
 
 .record {
-  padding-top: 0.35rem;
-  border-top: 1px solid #e1ebe7;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
 }
 
 .rec {
-  padding: 0.4rem 0.8rem;
-  background: #ffffff;
-  color: #b3261e;
-  border: 1px solid #b3261e;
+  padding: 0.42rem 0.85rem;
+  color: var(--rec);
+  background: var(--rec-soft);
+  border-color: rgb(244 63 94 / 55%);
   font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.rec:hover:not(:disabled) {
+  color: #fecdd3;
+  background: rgb(244 63 94 / 26%);
+  border-color: var(--rec);
 }
 
 .rec.on {
-  background: #b3261e;
-  color: #ffffff;
+  color: var(--rec-ink);
+  background: var(--rec);
+  border-color: var(--rec);
+  animation: rec-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes rec-pulse {
+  50% {
+    box-shadow: 0 0 0 4px rgb(244 63 94 / 25%);
+  }
 }
 
 .source {
-  margin: 0;
   flex: 0 1 9rem;
+  margin: 0;
 }
 
 .rec-time {
-  color: #b3261e;
-  font-variant-numeric: tabular-nums;
+  color: var(--rec);
+  font-family: var(--font-mono);
   font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .takes h3 {
-  margin: 0.2rem 0 0.3rem;
-  font-size: 0.9rem;
+  margin: 0.2rem 0 0.35rem;
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .takes ul {
@@ -151,7 +190,12 @@ select {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.3rem 0.5rem;
-  font-size: 0.85rem;
+  padding: 0.35rem 0.5rem;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: inset 3px 0 0 var(--track-take);
+  font-size: 0.82rem;
 }
 
 .take-name {
@@ -161,24 +205,24 @@ select {
 
 .take-name small {
   display: block;
-  color: #61756f;
+  color: var(--text-3);
 }
 
 .take button {
-  padding: 0.3rem 0.55rem;
-  font-size: 0.8rem;
+  padding: 0.28rem 0.55rem;
+  font-size: 0.76rem;
 }
 
 .take .save.saved {
-  background: #e6f4ef;
-  color: #1d755e;
+  color: var(--success-text);
+  background: var(--accent-soft);
+  border-color: transparent;
   opacity: 1;
 }
 
 .take .remove {
-  background: #ffffff;
-  color: #9b2c2c;
-  border: 1px solid #d9a3a3;
+  color: var(--text-2);
+  background: transparent;
 }
 
 .take .error {
@@ -192,4 +236,10 @@ select {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec.on {
+    animation: none;
+  }
 }
