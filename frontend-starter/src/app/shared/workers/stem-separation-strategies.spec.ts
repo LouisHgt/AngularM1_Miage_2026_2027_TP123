@@ -132,7 +132,9 @@ describe('SpleeterStrategy.separate (traitement par blocs)', () => {
     expect(progress.length).toBeGreaterThan(20);
     expect(progress.every((value, i) => i === 0 || value >= progress[i - 1])).toBe(true);
     expect(progress.at(-1)).toBeLessThanOrEqual(95);
-  });
+    // 13 s d'audio passés dans les vraies STFT et iSTFT : ≈ 5 s sur un portable, au
+    // ras du délai par défaut de Vitest. Délai explicite pour ne pas dépendre de la charge.
+  }, 30_000);
 
   it('rééchantillonne vers 44 100 Hz et ajuste la longueur', async () => {
     const stems = await strategyWith(newCounters()).separate({

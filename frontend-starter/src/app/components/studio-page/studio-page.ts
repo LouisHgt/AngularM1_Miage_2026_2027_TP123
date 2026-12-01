@@ -17,12 +17,15 @@ import { WaveformComponent } from '../waveform/waveform';
 import { SpectrumComponent } from '../spectrum/spectrum';
 import { VuMeterComponent } from '../vu-meter/vu-meter';
 import { OutputAnalysisService } from '../../shared/services/output-analysis.service';
+import { LiveInputService } from '../../shared/services/live-input.service';
+import { LIVE_INPUT_ID } from '../../shared/models/live-input.model';
+import { LiveInputPanelComponent } from '../live-input-panel/live-input-panel';
 import { trackPan, trackVolume } from '../../shared/models/mixer-state.model';
 import { formatPan, formatRate, formatSemitones, formatVolume } from '../../shared/utils/mixer-format';
 import { MIN_LOOP_LENGTH } from '../../shared/utils/loop-region';
 
 @Component({
-  imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent, SpectrumComponent, VuMeterComponent],
+  imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent, SpectrumComponent, VuMeterComponent, LiveInputPanelComponent],
   host: { '(document:keydown.space)': 'onSpace($event)' },
   templateUrl: './studio-page.html',
   styleUrl: './studio-page.css',
@@ -35,6 +38,7 @@ export class StudioPageComponent {
   readonly engine = inject(PlaybackEngineService);
   /** Niveaux et spectre du mix (B3), lus par les vu-mètres et l'analyseur de spectre. */
   readonly output = inject(OutputAnalysisService);
+  private readonly liveInput = inject(LiveInputService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
 
@@ -104,6 +108,8 @@ export class StudioPageComponent {
     this.destroyRef.onDestroy(() => this.stemSeparation.dispose());
     this.destroyRef.onDestroy(() => {
       this.engine.stop();
+      // Quitter le studio coupe le micro : le voyant d'enregistrement du navigateur s'éteint.
+      this.liveInput.stop();
       this.studio.clear();
     });
   }
@@ -201,6 +207,14 @@ export class StudioPageComponent {
 
   toggleEffects(trackId: string): void {
     this.studio.selectTrack(this.studio.mixer().selectedTrackId === trackId ? null : trackId);
+  }
+
+  /** Chaîne d'effets de l'entrée live (B4), rangée dans le store comme celle d'une piste. */
+  readonly liveInputId = LIVE_INPUT_ID;
+  readonly inputFxOpen = computed(() => this.studio.mixer().selectedTrackId === LIVE_INPUT_ID);
+
+  toggleInputEffects(): void {
+    this.toggleEffects(LIVE_INPUT_ID);
   }
 
   isMuted(trackId: string): boolean {

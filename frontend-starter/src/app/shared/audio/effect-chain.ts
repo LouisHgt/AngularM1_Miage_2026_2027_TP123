@@ -19,6 +19,19 @@ export function defaultChain(trackId: string): EffectState[] {
   return [{ id: eqId(trackId), type: 'eq', bypass: false, params: defaultParams('eq') }];
 }
 
+/**
+ * Chaîne de l'entrée live au départ (cahier des charges, B4) : EQ, distorsion,
+ * delay. Seul l'EQ est actif : un micro n'a pas besoin de distorsion, et on
+ * active les effets voulus d'un clic.
+ */
+export function defaultInputChain(inputId: string): EffectState[] {
+  return [
+    ...defaultChain(inputId),
+    { id: `${inputId}:distortion`, type: 'distortion', bypass: true, params: defaultParams('distortion') },
+    { id: `${inputId}:delay`, type: 'delay', bypass: true, params: defaultParams('delay') },
+  ];
+}
+
 export function addEffect(chain: EffectState[], type: EffectType, id: string): EffectState[] {
   if (type === 'eq') {
     return chain;
