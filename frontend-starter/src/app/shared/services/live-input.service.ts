@@ -70,8 +70,11 @@ export class LiveInputService implements LevelSource {
   /** Latence de sortie annoncée par le navigateur, en millisecondes. */
   readonly latencyMs = signal<number | null>(null);
   private readonly chainOutput = signal<AudioNode | null>(null);
-  /** Fin de la chaîne d'effets (null si l'entrée est coupée) : la prise de B5 s'y branchera. */
+  /** Fin de la chaîne d'effets (null si l'entrée est coupée) : la prise « avec effets » de B5 s'y branche. */
   readonly output = this.chainOutput.asReadonly();
+  private readonly dryNode = signal<AudioNode | null>(null);
+  /** Entrée après le gain, avant les effets : la prise « son brut » de B5 s'y branche. */
+  readonly dryOutput = this.dryNode.asReadonly();
 
   private graph: InputGraph | null = null;
   /** Incrémenté à chaque ouverture ou fermeture : invalide une ouverture encore en attente. */
@@ -247,6 +250,7 @@ export class LiveInputService implements LevelSource {
     graph.effects = syncEffectRack([], this.studio.trackEffects(LIVE_INPUT_ID), chainInput, output);
     this.routeMonitor(graph, this.engine.masterBus());
     this.chainOutput.set(output);
+    this.dryNode.set(gain);
     return graph;
   }
 
@@ -266,6 +270,7 @@ export class LiveInputService implements LevelSource {
     }
     this.graph = null;
     this.chainOutput.set(null);
+    this.dryNode.set(null);
     stopStream(graph.stream);
     graph.analyser.dispose();
     graph.source.disconnect();

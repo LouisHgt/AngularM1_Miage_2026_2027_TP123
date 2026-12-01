@@ -240,7 +240,12 @@
 
     <!-- Bas du studio : entrée live (B4) à gauche, rack d'effets à droite. -->
     <div class="bottom">
-      <app-live-input-panel class="card live-dock" [effectsOpen]="inputFxOpen()" (toggleEffects)="toggleInputEffects()" />
+      <app-live-input-panel
+        class="card live-dock"
+        [effectsOpen]="inputFxOpen()"
+        [songTitle]="songTitle"
+        (toggleEffects)="toggleInputEffects()"
+      />
 
       <!-- Rack d'effets de la piste choisie (ou de l'entrée live), dans l'ordre où le son les traverse. -->
       @if (selectedTrack(); as track) {

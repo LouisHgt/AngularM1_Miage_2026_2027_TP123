@@ -9,6 +9,7 @@ import { StemSeparationService } from '../../shared/services/stem-separation.ser
 import { StudioStore } from '../../shared/services/studio.store';
 import { TrackService } from '../../shared/services/track.service';
 import { LiveInputService } from '../../shared/services/live-input.service';
+import { RecordingService } from '../../shared/services/recording.service';
 import { StudioPageComponent } from './studio-page';
 
 const BUFFER = {
@@ -379,11 +380,19 @@ describe('StudioPageComponent', () => {
       );
     });
 
-    it('quitter le studio coupe l’entrée live', async () => {
+    it('quitter le studio coupe l’entrée live et oublie les prises (B5)', async () => {
       await openStudio();
       const stop = vi.spyOn(TestBed.inject(LiveInputService), 'stop');
+      const reset = vi.spyOn(TestBed.inject(RecordingService), 'reset');
       fixture.destroy();
       expect(stop).toHaveBeenCalled();
+      expect(reset).toHaveBeenCalled();
+    });
+
+    it('transmet le titre du morceau à la zone d’entrée, pour nommer les prises', async () => {
+      await openStudio();
+      const panel = fixture.debugElement.query((node) => node.name === 'app-live-input-panel');
+      expect(panel.componentInstance.songTitle()).toBe(component.songTitle);
     });
   });
 });
