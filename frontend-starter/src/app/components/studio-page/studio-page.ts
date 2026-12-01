@@ -21,12 +21,14 @@ import { LiveInputService } from '../../shared/services/live-input.service';
 import { RecordingService } from '../../shared/services/recording.service';
 import { LIVE_INPUT_ID } from '../../shared/models/live-input.model';
 import { LiveInputPanelComponent } from '../live-input-panel/live-input-panel';
+import { VisualizerComponent } from '../visualizer/visualizer';
+import { MusicVisualizerService } from '../../shared/services/music-visualizer.service';
 import { trackPan, trackVolume } from '../../shared/models/mixer-state.model';
 import { formatPan, formatRate, formatSemitones, formatVolume } from '../../shared/utils/mixer-format';
 import { MIN_LOOP_LENGTH } from '../../shared/utils/loop-region';
 
 @Component({
-  imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent, SpectrumComponent, VuMeterComponent, LiveInputPanelComponent],
+  imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent, SpectrumComponent, VuMeterComponent, LiveInputPanelComponent, VisualizerComponent],
   host: { '(document:keydown.space)': 'onSpace($event)' },
   templateUrl: './studio-page.html',
   styleUrl: './studio-page.css',
@@ -39,6 +41,8 @@ export class StudioPageComponent {
   readonly engine = inject(PlaybackEngineService);
   /** Niveaux et spectre du mix (B3), lus par les vu-mètres et l'analyseur de spectre. */
   readonly output = inject(OutputAnalysisService);
+  /** Fond animé WebGL (bonus). */
+  readonly visualizer = inject(MusicVisualizerService);
   private readonly liveInput = inject(LiveInputService);
   private readonly recording = inject(RecordingService);
   private readonly destroyRef = inject(DestroyRef);

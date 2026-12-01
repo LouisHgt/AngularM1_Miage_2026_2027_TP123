@@ -199,6 +199,17 @@ select {
   gap: 0.6rem;
 }
 
+.visual-toggle[aria-pressed='true'] {
+  color: #0b0d11;
+  background: #3ddc97;
+}
+
+/* Fond animé (bonus) : une scène au-dessus des pistes. */
+.visual-stage {
+  height: 180px;
+  padding: 0;
+}
+
 /* --- Pistes ---------------------------------------------------------- */
 
 .studio > .tracks {

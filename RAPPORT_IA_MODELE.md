@@ -898,3 +898,63 @@ test backend du format `audio/webm`.
 - Comment la prise est calée sur le morceau, et pourquoi on compense la latence.
 - La différence entre une prise « avec effets » et « son brut ».
 - Ce que le backend contrôle encore à l'envoi (authentification, type, taille).
+
+# Rapport d'usage de l'IA - TP6 : fond animé WebGL (bonus)
+
+## Outil et modèle
+
+Claude Code (application de bureau), modèle Claude Opus 5.5.
+
+## Objectif
+
+Bonus du sujet : un fond animé WebGL qui réagit à la musique, avec butterchurn.
+
+## Prompt principal
+
+« lance le bonus » (dans la même demande que la refonte de l'interface).
+
+## Plan proposé par l'agent
+
+1. Lire l'API de butterchurn dans `node_modules` : création, branchement du son, presets.
+2. Charger la bibliothèque à la demande derrière un `InjectionToken`, comme Signalsmith.
+3. Écrire le service : boucle d'animation, taille, presets, suivi du bus master, nettoyage.
+4. Composant de la scène, bouton dans le transport, tests, build, essai dans le navigateur.
+
+## Vérifications réalisées par l'agent
+
+- `npm test` : 376 tests frontend (+20). `npm run build` passe ; les deux bibliothèques
+  sont dans des morceaux chargés à la demande.
+- Lecture du code de butterchurn : son entrée audio est un `DelayNode` relié seulement à
+  des analyseurs. Le brancher sur le bus master ne change donc pas le son.
+- Navigateur : visuel affiché, réactif à la lecture, changement de preset, console vide.
+- Erreur trouvée par les tests : le faux `requestAnimationFrame` jouait la mauvaise image,
+  car Angular en demande aussi. Le test joue maintenant toutes les images en attente.
+
+## Vérifications réalisées par le binôme
+
+- À faire : essai dans Chrome sur la machine de démo, en plein écran, pendant une lecture.
+
+## Erreurs ou propositions rejetées
+
+| Proposition | Décision et raison |
+|---|---|
+| Charger tous les packs de presets | écartée : plusieurs mégaoctets ; le pack minimal suffit |
+| Dessiner à la pleine résolution de l'écran | écartée : rendu plafonné à 1 280 px de large, pour garder la lecture fluide |
+| Créer le visualiseur dans le composant | écartée : les composants ne touchent pas au graphe audio |
+
+## Fichiers modifiés ou créés
+
+| Fichier | Rôle |
+|---|---|
+| `src/app/shared/audio/visualizer.ts` | chargement, types, taille du rendu |
+| `src/app/shared/audio/butterchurn.d.ts` | types minimaux des bibliothèques |
+| `src/app/shared/services/music-visualizer.service.ts` | visualiseur, boucle, presets |
+| `src/app/components/visualizer/*` | scène et commandes |
+| `src/app/components/studio-page/*` | bouton Visuel et scène |
+| `angular.json`, `package.json` | dépendances CommonJS autorisées, butterchurn |
+
+## Ce que chaque membre sait expliquer sans l'agent
+
+- Pourquoi le visuel utilise WebGL plutôt qu'un canvas 2D.
+- Où le visuel prend le son (bus master), et pourquoi il ne le modifie pas.
+- Pourquoi la bibliothèque n'est chargée qu'au premier affichage.

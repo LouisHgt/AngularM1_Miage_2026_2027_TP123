@@ -10,6 +10,7 @@ import { StudioStore } from '../../shared/services/studio.store';
 import { TrackService } from '../../shared/services/track.service';
 import { LiveInputService } from '../../shared/services/live-input.service';
 import { RecordingService } from '../../shared/services/recording.service';
+import { MusicVisualizerService } from '../../shared/services/music-visualizer.service';
 import { StudioPageComponent } from './studio-page';
 
 const BUFFER = {
@@ -393,6 +394,24 @@ describe('StudioPageComponent', () => {
       await openStudio();
       const panel = fixture.debugElement.query((node) => node.name === 'app-live-input-panel');
       expect(panel.componentInstance.songTitle()).toBe(component.songTitle);
+    });
+
+    it('le bouton Visuel montre ou cache le fond animé (bonus)', async () => {
+      localStorage.removeItem('webjam.visualizer');
+      await openStudio();
+      const toggle = [...element().querySelectorAll('button')].find((button) => button.textContent?.includes('Visuel'));
+      expect(toggle?.getAttribute('aria-pressed')).toBe('false');
+      expect(element().querySelector('app-visualizer')).toBeNull();
+
+      toggle?.click();
+      fixture.detectChanges();
+      expect(TestBed.inject(MusicVisualizerService).enabled()).toBe(true);
+      expect(toggle?.getAttribute('aria-pressed')).toBe('true');
+      expect(element().querySelector('app-visualizer')).not.toBeNull();
+
+      toggle?.click();
+      fixture.detectChanges();
+      expect(element().querySelector('app-visualizer')).toBeNull();
     });
   });
 });
