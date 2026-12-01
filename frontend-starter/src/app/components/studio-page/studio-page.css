@@ -183,6 +183,13 @@ select {
   font-size: 1.15rem;
 }
 
+/* Spectre et vu-mètres de la sortie (B3), entre le temps et le volume général. */
+.meters {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
 /* --- Pistes ---------------------------------------------------------- */
 
 .tracks {

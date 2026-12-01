@@ -136,6 +136,10 @@
       <span class="transport-time">
         {{ formatTime(engine.position()) }} / {{ formatTime(engine.duration()) }}
       </span>
+      <div class="meters" role="group" aria-label="Niveaux de sortie">
+        <app-spectrum [source]="output" />
+        <app-vu-meter [source]="output" />
+      </div>
       <app-knob
         class="master-knob"
         label="Général"
