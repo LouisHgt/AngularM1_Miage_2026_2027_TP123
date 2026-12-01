@@ -1308,6 +1308,24 @@ demande de Rémi, il est devenu le **fond de tout le studio** :
 - Tests (+3) : dessin continu au repos, détection du son (lecture, entrée écoutée),
   passage au repos de l'affichage, pause sans effet sur le délai d'Auto.
   `npm test` : 399 tests frontend.
+- **Correction : le visuel repartait d'un coup après une vingtaine de secondes de
+  pause** (signalé par Rémi). Butterchurn divise le niveau sonore du moment par une
+  moyenne à long terme (`longAvg`). En silence, cette moyenne s'éteint ; sous 0,001,
+  butterchurn considère qu'il n'a rien entendu et force les niveaux à 1 (« volume
+  normal ») : le visuel se remettait à bouger comme en pleine musique.
+  - `calmWhenSilent` (dans `shared/audio/visualizer.ts`) enveloppe le visualiseur. Au
+    repos, il ne laisse plus butterchurn mettre ses niveaux à jour : ils restent à zéro,
+    et la moyenne garde sa valeur d'avant la pause. La reprise se fait donc sans à-coup.
+  - Tant que rien n'a encore été entendu, butterchurn garde son adaptation rapide de
+    démarrage.
+  - Si une version de butterchurn change ces champs internes, `audioLevelsOf` ne les
+    trouve plus et le visuel fonctionne comme avant, sans la correction.
+  - Tests (+6) : niveaux à zéro après un long silence, reprise sans à-coup, adaptation
+    tant que rien n'a été entendu, transmission au visualiseur, lecture des niveaux
+    internes, signal de repos à chaque image. `npm test` : 405 tests frontend.
+  - Navigateur, luminosité moyenne du visuel relevée toutes les 2 s pendant 38 s de
+    pause : elle diminue puis reste basse (entre 1 et 5 sur 255) au-delà de 20 s, sans
+    remontée. Pendant la lecture, elle va de 45 à 143.
 - Le visuel étant derrière les panneaux, ses commandes (preset, ‹ ›, Auto, plein écran)
   passent dans la **barre d'état**, avec un nouveau composant `app-visualizer-controls`.
   En plein écran, le même composant s'affiche par-dessus le visuel. Le plein écran est
