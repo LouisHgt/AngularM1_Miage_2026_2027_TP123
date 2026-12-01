@@ -8,9 +8,18 @@
 }
 
 .studio {
-  display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  /*
+   * Colonne flexible plutôt qu'une grille à cinq lignes : la ligne des messages
+   * n'existe pas toujours, et la ligne extensible tombait alors sur le bas du
+   * studio au lieu de la liste des pistes. Ici, c'est toujours la liste qui s'étire.
+   */
+  display: flex;
+  flex-direction: column;
   gap: 0.6rem;
+}
+
+.studio > * {
+  flex: 0 0 auto;
 }
 
 .visually-hidden {
@@ -192,7 +201,8 @@ select {
 
 /* --- Pistes ---------------------------------------------------------- */
 
-.tracks {
+.studio > .tracks {
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
 }
@@ -282,10 +292,27 @@ select {
   color: #ffffff;
 }
 
+/* --- Bas du studio : entrée live (B4) et rack d'effets ------------------ */
+
+.bottom {
+  display: grid;
+  grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 0.6rem;
+  min-height: 0;
+}
+
+@media (max-width: 899px) {
+  .bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* --- Rack d'effets ----------------------------------------------------- */
 
 app-effects-panel {
   display: block;
+  min-width: 0;
 }
 
 .fx-hint {
@@ -307,8 +334,13 @@ app-effects-panel {
     height: var(--studio-height, auto);
   }
 
-  .studio.has-fx {
-    grid-template-rows: auto auto auto minmax(8rem, 1fr) minmax(0, auto);
+  /* Rack ouvert : les pistes gardent au moins 8rem, le bas peut rétrécir et défiler. */
+  .studio.has-fx > .tracks {
+    min-height: 8rem;
+  }
+
+  .studio > .bottom {
+    flex: 0 1 auto;
   }
 
   .fx-dock {

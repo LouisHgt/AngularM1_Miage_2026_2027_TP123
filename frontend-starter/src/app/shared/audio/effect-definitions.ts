@@ -3,6 +3,8 @@ import { CompressorEffect } from './effects/compressor-effect';
 import { EQ_BANDS, EQ_MAX_GAIN, EqEffect } from './effects/eq-effect';
 import { FilterEffect } from './effects/filter-effect';
 import { ReverbEffect } from './effects/reverb-effect';
+import { DistortionEffect } from './effects/distortion-effect';
+import { DelayEffect } from './effects/delay-effect';
 
 export interface EffectDefinition {
   type: EffectType;
@@ -62,10 +64,32 @@ export const EFFECT_DEFINITIONS: Record<EffectType, EffectDefinition> = {
     ],
     create: (context, id) => new ReverbEffect(context, id),
   },
+  distortion: {
+    type: 'distortion',
+    label: 'Distorsion',
+    description: 'Sature le son comme un ampli poussé ; la tonalité adoucit les aigus.',
+    params: [
+      { key: 'drive', label: 'Saturation', min: 0, max: 1, step: 0.01, defaultValue: 0.4, unit: '%' },
+      { key: 'tone', label: 'Tonalité', min: 500, max: 12000, step: 10, defaultValue: 4000, unit: 'Hz', logarithmic: true },
+      { key: 'level', label: 'Niveau', min: -24, max: 6, step: 0.5, defaultValue: -6, unit: 'dB' },
+    ],
+    create: (context, id) => new DistortionEffect(context, id),
+  },
+  delay: {
+    type: 'delay',
+    label: 'Delay',
+    description: 'Répète le son, de plus en plus faiblement.',
+    params: [
+      { key: 'time', label: 'Temps', min: 20, max: 1500, step: 5, defaultValue: 350, unit: 'ms' },
+      { key: 'feedback', label: 'Répétitions', min: 0, max: 0.9, step: 0.01, defaultValue: 0.35, unit: '%' },
+      { key: 'mix', label: 'Mélange', min: 0, max: 1, step: 0.01, defaultValue: 0.3, unit: '%' },
+    ],
+    create: (context, id) => new DelayEffect(context, id),
+  },
 };
 
 /** Effets qu'on peut ajouter après l'EQ. */
-export const ADDABLE_EFFECTS: readonly EffectType[] = ['filter', 'compressor', 'reverb'];
+export const ADDABLE_EFFECTS: readonly EffectType[] = ['filter', 'compressor', 'reverb', 'distortion', 'delay'];
 
 export function defaultParams(type: EffectType): Record<string, number> {
   return Object.fromEntries(EFFECT_DEFINITIONS[type].params.map((spec) => [spec.key, spec.defaultValue]));

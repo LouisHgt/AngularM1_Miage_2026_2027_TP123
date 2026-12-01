@@ -739,3 +739,83 @@ Mission B3 : vu-mètres stéréo gauche et droite et spectre de fréquences en t
 - La différence entre RMS et crête, et ce que veut dire 0 dBFS.
 - Pourquoi le spectre utilise une échelle logarithmique.
 - Pourquoi la boucle d'animation est arrêtée à la destruction du composant.
+
+# Rapport d'usage de l'IA - TP5 : entrée live (B4)
+
+## Outil et modèle
+
+Claude Code (application de bureau), modèle Claude Opus 5.5.
+
+## Objectif
+
+Mission B4 : choix de l'entrée audio, gestion du refus d'autorisation, chaîne d'entrée
+(EQ, distorsion, delay) et écoute en direct, en réutilisant `AudioEffect` et le bouton
+rotatif de Louis.
+
+## Prompt principal
+
+« Oui, lance B4 ».
+
+## Plan proposé par l'agent
+
+1. Lire l'architecture des effets (A3) et le rack, pour réutiliser plutôt que refaire.
+2. Ajouter la distorsion et le delay au catalogue des effets.
+3. Ranger la chaîne d'entrée dans le store sous un identifiant à part, pour que le rack
+   existant la modifie sans changement.
+4. Écrire le service d'entrée (autorisation, entrées, graphe, écoute), puis la zone du studio.
+5. Tests, build, vérification dans le navigateur.
+
+## Vérifications réalisées par l'agent
+
+- `npm test` : 319 tests passent (+51). `npm run build` passe.
+- Navigateur : vrai refus d'autorisation (le panneau navigateur bloque le micro), puis
+  entrée simulée par une sinusoïde pour vérifier l'état actif, les niveaux, l'écoute, la
+  distorsion (harmoniques visibles sur le spectre) et la coupure.
+- Erreur trouvée pendant la vérification : le vu-mètre d'entrée restait à −60 dB. En
+  sondant chaque nœud, l'agent a vu que le rebranchement de la chaîne débranchait aussi
+  la branche du vu-mètre ; la chaîne a maintenant son propre nœud de départ.
+- Mise en page : un grand vide sous la zone d'entrée venait de la grille du studio ; le
+  studio est passé en colonne flexible.
+- Test Spleeter (B1) au-dessus du délai de 5 s : mesuré seul (5,06 s), puis délai explicite.
+
+## Vérifications réalisées par le binôme
+
+- À faire : essai dans Chrome avec un vrai micro puis une guitare sur la carte son, au
+  casque : autorisation, choix de l'entrée, gain, écoute synchronisée avec le morceau,
+  distorsion et delay à l'oreille, débranchement de la carte son pendant l'utilisation.
+
+## Erreurs ou propositions rejetées
+
+| Proposition | Décision et raison |
+|---|---|
+| Un rack d'effets à part pour l'entrée | écartée : la chaîne rangée dans le store sous `LIVE_INPUT_ID` réutilise le rack de A3 tel quel |
+| Garder le traitement de la voix du navigateur | écartée : annulation d'écho et gain automatique abîment le son d'un instrument |
+| Écoute active par défaut | écartée : sans casque, larsen immédiat |
+| Écoute branchée directement sur les haut-parleurs | écartée : elle passe par le bus master, donc par le volume général et les vu-mètres de sortie |
+| Modifier `syncEffects` du moteur pour le partager | reportée : moins de risque de ne pas toucher au moteur de Louis ; fonction équivalente à part, à fusionner plus tard |
+| Vu-mètre branché sur le gain qui sert aussi d'entrée à la chaîne | corrigée après essai : le rebranchement coupait le vu-mètre |
+
+## Fichiers modifiés ou créés
+
+| Fichier | Rôle |
+|---|---|
+| `src/app/shared/audio/effects/distortion-effect.ts`, `delay-effect.ts` | nouveaux effets |
+| `src/app/shared/audio/effect-definitions.ts`, `models/audio-effect.model.ts` | catalogue : distorsion et delay |
+| `src/app/shared/audio/effect-chain.ts`, `services/studio.store.ts` | chaîne de départ de l'entrée live |
+| `src/app/shared/audio/effect-rack.ts` | branchement d'une chaîne d'effets |
+| `src/app/shared/models/live-input.model.ts` | identifiant, état, entrées |
+| `src/app/shared/services/live-input.service.ts` | capture, graphe, écoute, erreurs |
+| `src/app/shared/utils/media-error.ts` | messages d'erreur de `getUserMedia` |
+| `src/app/shared/services/playback-engine.service.ts` | `masterBus()` |
+| `src/app/components/live-input-panel/*` | zone « Entrée live » |
+| `src/app/components/studio-page/*` | zone en bas du studio, rack de l'entrée, colonne flexible |
+| `src/app/shared/workers/stem-separation-strategies.spec.ts` | délai explicite d'un test lourd |
+| fichiers `*.spec.ts` | tests |
+
+## Ce que chaque membre sait expliquer sans l'agent
+
+- Pourquoi l'entrée n'est demandée qu'au clic, et ce que donne un refus.
+- L'ordre du graphe d'entrée et la place de l'EQ.
+- Pourquoi désactiver l'annulation d'écho, et pourquoi l'écoute est coupée par défaut.
+- Comment une boucle de réinjection est possible dans un delay Web Audio.
+- Pourquoi l'écoute passe par le bus master (même horloge que la lecture).

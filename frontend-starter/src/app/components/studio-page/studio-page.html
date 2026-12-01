@@ -1,4 +1,4 @@
-<section class="studio" [class.has-fx]="selectedTrack()">
+<section class="studio" [class.has-fx]="selectedTrack() || inputFxOpen()">
   <!-- Barre du haut : retour, titre du morceau, séparation IA. -->
   <div class="topbar">
     <a class="back" routerLink="/tracks">← Bibliothèque</a>
@@ -238,16 +238,28 @@
       </ul>
     </div>
 
-    <!-- Rack d'effets de la piste choisie, dans l'ordre où le son les traverse. -->
-    @if (selectedTrack(); as track) {
-      <app-effects-panel
-        class="card fx-dock"
-        [trackId]="track.id"
-        [trackName]="shortName(track)"
-        (closed)="studio.selectTrack(null)"
-      />
-    } @else {
-      <p class="card fx-hint">Effets : clique sur <strong>FX</strong> d’une piste pour ouvrir sa chaîne (EQ, filtre, compresseur, reverb).</p>
-    }
+    <!-- Bas du studio : entrée live (B4) à gauche, rack d'effets à droite. -->
+    <div class="bottom">
+      <app-live-input-panel class="card live-dock" [effectsOpen]="inputFxOpen()" (toggleEffects)="toggleInputEffects()" />
+
+      <!-- Rack d'effets de la piste choisie (ou de l'entrée live), dans l'ordre où le son les traverse. -->
+      @if (selectedTrack(); as track) {
+        <app-effects-panel
+          class="card fx-dock"
+          [trackId]="track.id"
+          [trackName]="shortName(track)"
+          (closed)="studio.selectTrack(null)"
+        />
+      } @else if (inputFxOpen()) {
+        <app-effects-panel
+          class="card fx-dock"
+          [trackId]="liveInputId"
+          trackName="Entrée live"
+          (closed)="studio.selectTrack(null)"
+        />
+      } @else {
+        <p class="card fx-hint">Effets : clique sur <strong>FX</strong> d’une piste ou de l’entrée live pour ouvrir sa chaîne (EQ, filtre, compresseur, reverb, distorsion, delay).</p>
+      }
+    </div>
   }
 </section>
