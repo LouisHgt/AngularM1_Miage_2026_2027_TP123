@@ -7,7 +7,7 @@
   position: relative;
   height: 26px;
   overflow: hidden;
-  background: var(--panel-2);
+  background: var(--ruler-bg, var(--panel-2));
   border-bottom: 1px solid var(--line);
   cursor: pointer;
   user-select: none;

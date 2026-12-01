@@ -1,0 +1,54 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 0;
+  font-size: 0.75rem;
+}
+
+.spark {
+  margin-right: 0.15rem;
+  color: var(--accent);
+}
+
+.control {
+  min-width: 1.7rem;
+  padding: 0.12rem 0.45rem;
+  color: inherit;
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  font-size: inherit;
+  line-height: 1.3;
+}
+
+.control:hover:not(:disabled) {
+  background: rgb(255 255 255 / 10%);
+  border-color: transparent;
+}
+
+.control[aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.preset {
+  overflow: hidden;
+  max-width: 18rem;
+  padding: 0 0.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  padding: 0.12rem 0.3rem;
+}
+
+.error {
+  color: var(--error-text);
+}

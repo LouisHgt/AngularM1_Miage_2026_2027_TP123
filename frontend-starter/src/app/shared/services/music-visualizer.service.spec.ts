@@ -167,6 +167,26 @@ describe('MusicVisualizerService', () => {
     expect(service.status()).toBe('off');
   });
 
+  it('met en plein écran l’élément qui contient le canvas, et suit son état', async () => {
+    const host = document.createElement('div');
+    const element = canvas();
+    host.append(element);
+    const request = vi.fn(async () => undefined);
+    host.requestFullscreen = request;
+    await service.attach(element);
+
+    service.toggleFullscreen();
+    expect(request).toHaveBeenCalled();
+
+    Object.defineProperty(document, 'fullscreenElement', { value: host, configurable: true });
+    service.syncFullscreen();
+    expect(service.fullscreen()).toBe(true);
+
+    Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true });
+    service.syncFullscreen();
+    expect(service.fullscreen()).toBe(false);
+  });
+
   it('sans WebGL 2, explique pourquoi le visuel est indisponible', async () => {
     webgl2 = false;
     await service.attach(canvas());

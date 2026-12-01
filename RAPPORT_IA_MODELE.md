@@ -1000,14 +1000,17 @@ Refaire l'interface et l'ergonomie pour que l'application ressemble à un vrai s
 
 ## Vérifications réalisées par le binôme
 
+- Rémi a demandé que le visuel soit le fond de tout le studio, plutôt qu'une fenêtre à
+  part : fait dans un second temps (voir REPORT.md).
 - À faire : relecture par Louis, surtout du studio (A1 à A5), et essai sur sa machine
-  et sur l'écran de démo.
+  et sur l'écran de démo ; plein écran du visuel dans Chrome.
 
 ## Erreurs ou propositions rejetées
 
 | Proposition | Décision et raison |
 |---|---|
-| Visuel en fond derrière les pistes | écartée : il gênait la lecture des formes d'onde ; une scène à côté (ou en plein écran) |
+| Visuel en fond derrière les pistes | d'abord écartée (lisibilité), puis adoptée à la demande de Rémi : panneaux semi-transparents, formes d'onde sur fond sombre |
+| Flou derrière les panneaux (`backdrop-filter`) | écartée : recalculé à chaque image du visuel, sur tout le studio |
 | Messages sous le titre, comme avant | écartée : la page sautait à chaque message ; une barre d'état fixe |
 | Changer la structure des composants de Louis | écartée : refonte par le template et le CSS, fonctionnement inchangé |
 | Afficher le temps au dixième de seconde | reportée : le format « 0:00 / 5:03 » est vérifié par les tests et lu par les lecteurs d'écran |
