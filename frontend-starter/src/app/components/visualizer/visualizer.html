@@ -1,0 +1,36 @@
+<canvas #canvas class="scene" aria-hidden="true"></canvas>
+
+<div class="hud" role="group" aria-label="Fond animé">
+  @switch (visualizer.status()) {
+    @case ('loading') {
+      <span class="state" role="status">Chargement du visuel…</span>
+    }
+    @case ('on') {
+      <button type="button" class="hud-button" (click)="visualizer.previous()" aria-label="Visuel précédent">‹</button>
+      <span class="preset" [title]="visualizer.presetName()">{{ visualizer.presetName() }}</span>
+      <button type="button" class="hud-button" (click)="visualizer.next()" aria-label="Visuel suivant">›</button>
+      <button
+        type="button"
+        class="hud-button"
+        [attr.aria-pressed]="visualizer.autoCycle()"
+        (click)="visualizer.toggleAutoCycle()"
+        title="Changer de visuel tout seul pendant la lecture"
+      >
+        Auto
+      </button>
+      <button
+        type="button"
+        class="hud-button"
+        (click)="toggleFullscreen()"
+        [attr.aria-label]="fullscreen() ? 'Quitter le plein écran' : 'Visuel en plein écran'"
+      >
+        {{ fullscreen() ? '✕' : '⛶' }}
+      </button>
+    }
+    @default {
+      @if (visualizer.error()) {
+        <span class="state error" role="alert">{{ visualizer.error() }}</span>
+      }
+    }
+  }
+</div>
