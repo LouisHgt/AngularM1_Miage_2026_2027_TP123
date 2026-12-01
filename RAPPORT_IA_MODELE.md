@@ -289,7 +289,8 @@ Sauf mention, les chemins partent de `frontend-starter/src/app/shared`.
 - Essai sur un morceau long et écoute des stems du mode Rapide : jugés corrects.
 - Mode Qualité vérifié dans le navigateur après la correction.
 - Les erreurs `std::bad_alloc` et `QuotaExceededError` ont été relevées dans le navigateur et transmises à l'agent.
-- À faire : rechargement et suppression du brouillon, limite de 3 brouillons, message CSP en fenêtre privée sans extensions.
+- Vérifiés ensuite : rechargement et suppression du brouillon, limite de 3 brouillons, message CSP en fenêtre privée sans extensions (non bloquant).
+- Limite notée : le brouillon d'un morceau de 5 min (214 Mo) dépasse la taille acceptée par IndexedDB (133 Mo par valeur) et n'est pas enregistré. Correction laissée de côté pour l'instant (voir REPORT.md).
 
 ## Erreurs ou propositions rejetées
 
@@ -784,8 +785,8 @@ rotatif de Louis.
   changement d'entrée, la liste restait affichée sur « Par défaut ». L'agent l'a
   reproduit avec des entrées simulées (la sélection était posée avant l'arrivée des
   options), corrigé, et ajouté trois tests.
-- Reste à faire : guitare sur la carte son, et débranchement de la carte son pendant
-  l'utilisation.
+- Essayé ensuite avec une guitare sur la carte son, et débranchement de la carte son
+  pendant l'utilisation : tout fonctionne.
 
 ## Erreurs ou propositions rejetées
 
@@ -863,8 +864,8 @@ test backend du format `audio/webm`.
 
 ## Vérifications réalisées par le binôme
 
-- À faire : prise réelle au micro puis à la guitare, au casque ; vérifier à l'oreille
-  que la prise tombe en place sur le morceau ; envoi à la bibliothèque.
+- Prise réelle au micro puis à la guitare, au casque : la prise tombe en place sur le
+  morceau à l'oreille, et l'envoi à la bibliothèque fonctionne.
 
 ## Erreurs ou propositions rejetées
 
@@ -932,7 +933,7 @@ Bonus du sujet : un fond animé WebGL qui réagit à la musique, avec butterchur
 
 ## Vérifications réalisées par le binôme
 
-- À faire : essai dans Chrome sur la machine de démo, en plein écran, pendant une lecture.
+- Essai dans Chrome sur la machine de démo, en plein écran, pendant une lecture : fonctionne.
 
 ## Erreurs ou propositions rejetées
 
@@ -1010,8 +1011,9 @@ Refaire l'interface et l'ergonomie pour que l'application ressemble à un vrai s
   terme s'éteint en silence, et sous 0,001 les niveaux sont forcés à 1. Correction : au
   repos, les niveaux restent à zéro et la moyenne est gardée (`calmWhenSilent`).
   Vérification par la luminosité du visuel, mesurée pendant 38 s de pause.
-- À faire : relecture par Louis, surtout du studio (A1 à A5), et essai sur sa machine
-  et sur l'écran de démo ; plein écran du visuel dans Chrome.
+- Essais sur la machine de Louis et sur l'écran de démo, et plein écran du visuel dans
+  Chrome : tout fonctionne.
+- À faire : relecture du code par Louis, surtout du studio (A1 à A5).
 
 ## Erreurs ou propositions rejetées
 
