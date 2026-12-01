@@ -276,9 +276,8 @@ Vérifié ensuite à la main par le binôme : le message CSP `eval` en fenêtre 
 extensions est non bloquant ; le brouillon se recharge, se supprime, et la limite de 3
 brouillons est respectée.
 
-Il reste à réaliser :
-
-- ajouter les captures d'écran de preuve.
+Captures d'écran de preuve : `captures/separation-progression.png`,
+`captures/stems-studio.png` et `captures/brouillon.png` (voir `RAPPORT_IA_MODELE.md`).
 
 Limites :
 

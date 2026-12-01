@@ -306,7 +306,11 @@ Point à valider en binôme : les consignes de `frontend-starter/CLAUDE.md` dema
 
 ## Preuves
 
-Captures à ajouter : `captures/separation-progression.png`, `captures/stems-studio.png`, `captures/brouillon.png`.
+![Séparation en cours](captures/separation-progression.png)
+
+![Quatre stems dans le studio](captures/stems-studio.png)
+
+![Brouillon rechargé à la réouverture du studio](captures/brouillon.png)
 
 ## Ce que chaque membre sait expliquer sans l'agent
 
@@ -381,7 +385,7 @@ branche B1 de Rémi (avance rapide, sans conflit).
 
 ## Preuves
 
-Capture à ajouter : `captures/a1-transport.png`.
+![Transport en lecture, forme d'onde et position](captures/a1-transport.png)
 
 ## Ce que chaque membre sait expliquer sans l'agent
 
@@ -1048,3 +1052,100 @@ Refaire l'interface et l'ergonomie pour que l'application ressemble à un vrai s
 - Comment le thème passe par des variables CSS, et pourquoi les canvas ont leurs couleurs à part.
 - Comment une piste reçoit sa couleur (`--track-color`) et comment la forme d'onde la lit.
 - Comment la règle de temps choisit l'écart entre ses repères.
+
+# Rapport d'usage de l'IA - Rendu : vidéo de démo et correctif B1
+
+## Outil et modèle
+
+Claude Code (application de bureau), modèle Claude Opus 5.5.
+
+## Objectif
+
+Rassembler la version finale sur `dev` et `main`, faire la vidéo de démonstration
+(2 min au plus, sans voix) et corriger le bug de séparation trouvé en la préparant.
+
+## Prompts principaux
+
+- « Vas récupérer le travail final […] mets-le sur dev, fais un tag une fois que tu as
+  vérifié que le site fonctionnait. »
+- « Je dois maintenant faire la démo pour le rendu. Regarde les modalités de rendu […] »
+- « Pourquoi le son ne semble pas être le vrai son produit par la démo ? »
+- « Est-ce que c'est possible d'utiliser un vrai morceau, même open source ? »
+- « Corriger le bug. »
+
+## Plan proposé par l'agent
+
+1. Comparer les branches : `dev-remi` contenait tout le travail. Fusion dans `dev`,
+   build, tests et essai du site, puis tag `v1.0`.
+2. Vidéo : Playwright pilote le site en local, avec des sous-titres par mission et un
+   curseur visible ; capture des images par le protocole de Chrome, puis montage avec
+   `ffmpeg`. L'attente de la séparation est accélérée et signalée à l'écran.
+3. Entrée live sans carte son : Chromium lit un fichier audio à la place du micro
+   (`--use-file-for-fake-audio-capture`).
+4. Correctif B1 : relancer un bloc Spleeter avec une entrée atténuée quand un modèle
+   renvoie des valeurs non finies.
+
+## Vérifications réalisées par l'agent
+
+- Avant le tag : 425 tests frontend, 14 tests backend, build, et essai du site
+  (connexion, studio, lecture).
+- Vidéo : synchronisation image et son mesurée au clic sur Lecture (0,15 s, la latence
+  réelle de démarrage), niveaux sonores mesurés toutes les 5 s, relecture image par image.
+- Bug B1 : le même morceau baissé de 6 dB se sépare. La cause est donc le niveau du
+  signal, avec des modèles en demi-précision qui débordent au-delà de ±65 504.
+- Après le correctif : 426 tests frontend, build, et « Saturday » à son niveau d'origine
+  séparé en 120 s dans le navigateur.
+
+## Vérifications réalisées par le binôme
+
+- Louis a trouvé que le son de la première vidéo ne semblait pas réel. L'agent captait
+  le son dans la page et l'avait retouché (normalisation, limiteur, −6 dB sur l'entrée
+  live). Version retenue : la vraie sortie de Chromium, envoyée vers une sortie audio
+  virtuelle (PulseAudio), sans retouche.
+- Louis a demandé un vrai morceau sous licence libre plutôt que le fichier de test.
+  C'est ce morceau, masterisé plus fort, qui a révélé le bug de B1.
+- Louis a choisi de corriger le bug plutôt que de baisser le morceau pour la vidéo.
+- Vidéo relue par Louis, puis hébergée sur <https://panfael.ovh/demo/>.
+
+## Erreurs ou propositions rejetées
+
+| Proposition | Décision et raison |
+|---|---|
+| Plugin DemoDay pour la vidéo | écarté : il ne fonctionne que sous macOS |
+| Son capté dans la page et normalisé | rejeté par Louis : ce n'était plus le vrai son de l'application |
+| Baisser « Saturday » de 6 dB pour la vidéo | écarté : le bug serait resté dans le rendu |
+| Toujours atténuer l'entrée de Spleeter | écarté : on ne relance que si un modèle déborde, les morceaux qui passaient suivent le même chemin qu'avant |
+| Retirer les mentions de l'IA dans toutes les branches | limité à `main` et `dev` à la demande de Louis, pour ne pas casser les branches de travail du binôme |
+
+## Fichiers modifiés ou créés
+
+| Fichier | Rôle |
+|---|---|
+| `frontend-starter/src/app/shared/workers/stem-separation-strategies.ts` | relance d'un bloc Spleeter avec une entrée atténuée |
+| `frontend-starter/src/app/shared/workers/stem-separation-strategies.spec.ts` | test du débordement simulé et du nombre d'essais |
+| `REPORT.md`, `README.md` | correctif B1, lien de la vidéo, groupe, fonctionnalités |
+| `captures/a1-transport.png`, `separation-progression.png`, `stems-studio.png`, `brouillon.png` | preuves de A1, B1 et B2 |
+
+Les scripts de la vidéo (Playwright et montage) ne sont pas dans le dépôt : ce sont des
+outils de tournage, pas une partie de l'application.
+
+## Preuves
+
+- Vidéo : <https://panfael.ovh/demo/>. Musique : « Saturday » de Josh Woodward
+  (joshwoodward.com), licence Creative Commons BY.
+
+![Transport en lecture (A1)](captures/a1-transport.png)
+
+![Séparation en cours (B1)](captures/separation-progression.png)
+
+![Quatre stems dans le studio (B1)](captures/stems-studio.png)
+
+![Brouillon rechargé à la réouverture (B2)](captures/brouillon.png)
+
+## Ce que chaque membre sait expliquer sans l'agent
+
+- Pourquoi un modèle en demi-précision peut renvoyer des infinis sur un morceau fort.
+- Pourquoi atténuer l'entrée de Spleeter ne change pas les stems : les masques sont des
+  rapports entre les quatre estimations, appliqués au spectrogramme d'origine.
+- Pourquoi Demucs n'est pas concerné : il normalise son entrée (moyenne, écart-type).
+- Comment Chromium peut simuler un micro avec un fichier audio, pour tester l'entrée live.
