@@ -1295,16 +1295,19 @@ demande de Rémi, il est devenu le **fond de tout le studio** :
   de la piste, pour rester lisibles.
 - Pas de flou derrière les panneaux (`backdrop-filter`) : il serait recalculé à chaque
   image du visuel, sur toute la surface du studio.
-- **Le visuel suit le son** (autre demande de Rémi) : en pause, il se fige sur sa
-  dernière image et repart avec la lecture. Le service ne dessine plus quand rien ne
-  joue (`playing` : morceau en lecture, ou entrée live ouverte avec son écoute), et le
-  canvas WebGL garde sa dernière image. Exceptions, le temps que l'image se forme :
-  1,5 s à l'ouverture ou après un redimensionnement (qui efface le canvas), et le temps
-  du fondu quand on change de visuel à l'arrêt. Le temps passé en pause ne compte pas
-  pour le changement automatique (Auto).
-- Tests du gel (+5) : gel en pause et reprise, temps d'installation, changement de
-  visuel à l'arrêt, entrée live écoutée, pause sans effet sur le délai d'Auto.
-  `npm test` : 400 tests frontend.
+- **Le visuel suit le son** (autre demande de Rémi) : sans son, il passe **au repos**.
+  Un preset MilkDrop bouge aussi tout seul, au fil du temps ; le son ne fait que le
+  moduler (pulsations sur les basses, scintillements sur les aigus). En pause, il
+  continue donc de tourner, mais calme puisqu'il n'entend plus rien, et l'affichage
+  l'atténue à 35 % (fondu de 1,2 s). Il reprend toute sa luminosité avec la lecture.
+  « Du son passe » (`playing`) : le morceau joue, ou l'entrée live est ouverte avec son
+  écoute. Le temps passé au repos ne compte pas pour le changement automatique (Auto).
+- Une première version figeait le visuel sur sa dernière image en pause. Elle a été
+  abandonnée : un visuel figé ne « réagit » plus au silence, alors qu'un visuel au repos
+  montre bien qu'il n'y a plus de son.
+- Tests (+3) : dessin continu au repos, détection du son (lecture, entrée écoutée),
+  passage au repos de l'affichage, pause sans effet sur le délai d'Auto.
+  `npm test` : 399 tests frontend.
 - Le visuel étant derrière les panneaux, ses commandes (preset, ‹ ›, Auto, plein écran)
   passent dans la **barre d'état**, avec un nouveau composant `app-visualizer-controls`.
   En plein écran, le même composant s'affiche par-dessus le visuel. Le plein écran est

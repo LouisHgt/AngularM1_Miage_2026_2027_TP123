@@ -11,6 +11,7 @@ describe('VisualizerComponent', () => {
     presetName: ReturnType<typeof signal<string>>;
     autoCycle: ReturnType<typeof signal<boolean>>;
     fullscreen: ReturnType<typeof signal<boolean>>;
+    playing: ReturnType<typeof signal<boolean>>;
     attach: ReturnType<typeof vi.fn>;
     detach: ReturnType<typeof vi.fn>;
     syncFullscreen: ReturnType<typeof vi.fn>;
@@ -24,6 +25,7 @@ describe('VisualizerComponent', () => {
       presetName: signal('Flexi - alien fish pond'),
       autoCycle: signal(true),
       fullscreen: signal(false),
+      playing: signal(false),
       attach: vi.fn(async () => undefined),
       detach: vi.fn(),
       syncFullscreen: vi.fn(),
@@ -47,6 +49,13 @@ describe('VisualizerComponent', () => {
     service.fullscreen.set(true);
     await fixture.whenStable();
     expect(element().querySelector('app-visualizer-controls.hud')?.textContent).toContain('Flexi - alien fish pond');
+  });
+
+  it('sans son, passe au repos (atténué), et revient avec la lecture', async () => {
+    expect(element().classList).toContain('resting');
+    service.playing.set(true);
+    await fixture.whenStable();
+    expect(element().classList).not.toContain('resting');
   });
 
   it('suit l’entrée et la sortie du plein écran', () => {

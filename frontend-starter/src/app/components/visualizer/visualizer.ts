@@ -4,7 +4,8 @@ import { VisualizerControlsComponent } from '../visualizer-controls/visualizer-c
 
 /**
  * Fond animé WebGL du studio (bonus). Le composant prête son canvas au service,
- * qui dessine. Ses commandes ne s'affichent par-dessus qu'en plein écran : dans le
+ * qui dessine. Sans son, le visuel est au repos : il continue de tourner, atténué.
+ * Ses commandes ne s'affichent par-dessus qu'en plein écran : dans le
  * studio, le visuel est derrière les panneaux et ses commandes sont dans la barre d'état.
  */
 @Component({
@@ -12,7 +13,10 @@ import { VisualizerControlsComponent } from '../visualizer-controls/visualizer-c
   imports: [VisualizerControlsComponent],
   templateUrl: './visualizer.html',
   styleUrl: './visualizer.css',
-  host: { '(document:fullscreenchange)': 'visualizer.syncFullscreen()' },
+  host: {
+    '(document:fullscreenchange)': 'visualizer.syncFullscreen()',
+    '[class.resting]': '!visualizer.playing()',
+  },
 })
 export class VisualizerComponent {
   readonly visualizer = inject(MusicVisualizerService);

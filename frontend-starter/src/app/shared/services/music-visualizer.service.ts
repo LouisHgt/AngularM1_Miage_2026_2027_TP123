@@ -12,13 +12,6 @@ export const PRESET_BLEND_SECONDS = 2.5;
 /** Changement automatique de preset pendant la lecture, toutes les… (ms). */
 export const AUTO_CYCLE_MS = 25_000;
 
-/**
- * À l'arrêt, le visuel dessine encore ce temps (ms) avant de se figer : à
- * l'ouverture ou après un redimensionnement, il a ainsi le temps de s'installer
- * au lieu de rester noir (beaucoup de presets se construisent image après image).
- */
-export const SETTLE_MS = 1500;
-
 const STORAGE_KEY = 'webjam.visualizer';
 
 /**
@@ -48,7 +41,8 @@ export class MusicVisualizerService {
   readonly autoCycle = signal(!prefersReducedMotion());
   /**
    * Vrai quand du son passe : le morceau joue, ou l'entrée live est ouverte avec
-   * son écoute. Sinon le visuel se fige sur sa dernière image, comme le son.
+   * son écoute. Sinon le visuel est au repos : il continue de tourner, sans son
+   * pour le faire réagir, et l'affichage l'atténue (voir `app-visualizer`).
    */
   readonly playing = computed(
     () => this.engine.isPlaying() || (this.live.status() === 'on' && this.live.monitoring()),
@@ -64,10 +58,6 @@ export class MusicVisualizerService {
   private renderedSize = '';
   private lastSwitch = 0;
   private lastFrame = 0;
-  /** À l'arrêt, on dessine encore jusqu'à cet instant (horloge des images)… */
-  private renderUntil = 0;
-  /** …prolongé de cette durée (ms) à la prochaine image. */
-  private wakeFor = 0;
   /** Incrémenté à chaque attach/detach : un chargement arrivé en retard est ignoré. */
   private generation = 0;
 
@@ -150,8 +140,6 @@ export class MusicVisualizerService {
       this.visualizer.set(visualizer);
       this.lastSwitch = 0;
       this.lastFrame = 0;
-      this.renderUntil = 0;
-      this.wakeFor = SETTLE_MS;
       this.stopLoop = startAnimationLoop((now) => this.frame(visualizer, now));
       this.status.set('on');
     } catch (loadError) {
@@ -203,8 +191,6 @@ export class MusicVisualizerService {
     const wrapped = ((index % names.length) + names.length) % names.length;
     this.presetIndex.set(wrapped);
     this.lastSwitch = 0;
-    // À l'arrêt, on dessine le temps du fondu pour montrer le nouveau visuel, puis on refige.
-    this.wakeFor = Math.max(this.wakeFor, PRESET_BLEND_SECONDS * 1000 + 300);
     const visualizer = this.visualizer();
     if (visualizer && this.library) {
       visualizer.loadPreset(this.library.presets[names[wrapped]], PRESET_BLEND_SECONDS);
@@ -230,8 +216,7 @@ export class MusicVisualizerService {
 
   /**
    * Une image : suit la taille du canvas, change de preset si c'est l'heure, dessine.
-   * Sans son, on ne dessine plus (sauf le temps de s'installer) : le canvas garde
-   * sa dernière image, et la carte graphique se repose.
+   * Le visuel est dessiné même sans son : il réagit alors au silence et redevient calme.
    */
   private frame(visualizer: MilkdropVisualizer, now: number): void {
     const canvas = this.canvas;
@@ -243,33 +228,16 @@ export class MusicVisualizerService {
     const size = this.canvasSize(canvas);
     const key = `${size.width}x${size.height}`;
     if (key !== this.renderedSize) {
-      // Redimensionner un canvas l'efface : il faut redessiner, même à l'arrêt.
       canvas.width = size.width;
       canvas.height = size.height;
       visualizer.setRendererSize(size.width, size.height);
       this.renderedSize = key;
-      this.wakeFor = Math.max(this.wakeFor, SETTLE_MS);
     }
-    if (this.wakeFor > 0) {
-      this.renderUntil = Math.max(this.renderUntil, now + this.wakeFor);
-      this.wakeFor = 0;
-    }
-
-    if (!this.playing()) {
-      // Le temps passé à l'arrêt ne compte pas pour le changement automatique.
-      if (this.lastSwitch !== 0) {
-        this.lastSwitch += delta;
-      }
-      if (now < this.renderUntil) {
-        visualizer.render();
-      }
-      return;
-    }
-
-    // Le son joue : on dessine à chaque image, et la pause figera tout de suite.
-    this.renderUntil = 0;
     if (this.lastSwitch === 0) {
       this.lastSwitch = now;
+    } else if (!this.playing()) {
+      // Le temps passé au repos ne compte pas pour le changement automatique.
+      this.lastSwitch += delta;
     } else if (this.autoCycle() && now - this.lastSwitch >= AUTO_CYCLE_MS) {
       this.next();
       this.lastSwitch = now;
