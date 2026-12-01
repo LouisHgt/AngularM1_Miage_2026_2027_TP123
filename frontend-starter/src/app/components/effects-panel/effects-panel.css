@@ -1,0 +1,254 @@
+/*
+ * Rack d'effets horizontal : les effets sont côte à côte dans l'ordre où le son
+ * les traverse (comme des pédales ou des modules d'un rack), puis l'ajout en bout de chaîne.
+ */
+:host {
+  --track-color: var(--accent);
+
+  display: block;
+}
+
+.panel {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+h2 {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.track-name {
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.track-name::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 0.35rem 0 0.2rem;
+  background: var(--track-color);
+  border-radius: 2px;
+}
+
+.flow {
+  flex: 1;
+  margin: 0;
+  color: var(--text-3);
+  font-size: 0.76rem;
+}
+
+.close {
+  margin-left: auto;
+  padding: 0.2rem 0.55rem;
+  color: var(--text-2);
+  background: transparent;
+}
+
+.rack {
+  display: flex;
+  align-items: stretch;
+  gap: 0.7rem;
+  overflow-x: auto;
+  padding-bottom: 0.3rem;
+}
+
+.chain {
+  display: flex;
+  align-items: stretch;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Un module du rack : façade sombre, vis aux coins, nom gravé. */
+.effect {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  width: 15rem;
+  padding: 0.55rem 0.7rem 0.7rem;
+  background: linear-gradient(180deg, #20252d, #1a1e25);
+  border: 1px solid var(--line-strong);
+  border-top: 2px solid var(--track-color);
+  border-radius: var(--radius);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 4%) inset;
+}
+
+/* L'EQ a besoin de place pour sa courbe. */
+.effect:first-child {
+  width: 26rem;
+}
+
+/* Câble entre deux modules : le sens du signal. */
+.effect + .effect::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(-0.7rem - 1px);
+  width: 0.7rem;
+  height: 2px;
+  background: var(--line-strong);
+}
+
+.effect.bypassed {
+  background: #171a20;
+  border-top-color: var(--line-strong);
+}
+
+.effect.bypassed h3,
+.effect.bypassed .params {
+  opacity: 0.45;
+}
+
+.effect-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+}
+
+h3 {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.effect-actions {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.effect-actions button {
+  min-width: 1.7rem;
+  padding: 0.15rem 0.4rem;
+  font-size: 0.74rem;
+}
+
+/* Bouton d'alimentation avec son voyant. */
+.power {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.power::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: var(--panel-hover);
+  border-radius: 50%;
+}
+
+.power[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+.power[aria-pressed='true']::before {
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+
+.power[aria-pressed='false'] {
+  color: var(--text-3);
+}
+
+.remove {
+  color: var(--error-text);
+}
+
+.description {
+  margin: 0.25rem 0 0.45rem;
+  color: var(--text-3);
+  font-size: 0.72rem;
+}
+
+.params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  padding: 0.45rem 0.3rem 0.1rem;
+  background: rgb(0 0 0 / 18%);
+  border-radius: var(--radius-sm);
+}
+
+.add {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.add label {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  color: var(--text-3);
+  font-size: 0.78rem;
+}
+
+.add select {
+  padding: 0.35rem 1.6rem 0.35rem 0.5rem;
+  font-size: 0.82rem;
+}
+
+.add button {
+  font-size: 0.82rem;
+}
+
+/* Écran peu haut : on gagne de la place pour les pistes (description en info-bulle du titre). */
+@media (max-height: 860px) and (min-width: 641px) {
+  .description,
+  .flow {
+    display: none;
+  }
+
+  .effect:first-child {
+    width: 21rem;
+  }
+
+  .effect-header {
+    margin-bottom: 0.3rem;
+  }
+}
+
+/* Petit écran : la chaîne s'empile verticalement. */
+@media (max-width: 640px) {
+  .rack,
+  .chain {
+    flex-direction: column;
+  }
+
+  .effect,
+  .effect:first-child {
+    width: auto;
+  }
+
+  .effect + .effect::before {
+    content: none;
+  }
+}

@@ -27,7 +27,7 @@
           }
         </small>
       }
-      <button type="submit" [disabled]="saving() || form.pristine">
+      <button type="submit" class="primary" [disabled]="saving() || form.pristine">
         {{ saving() ? 'Enregistrement…' : 'Enregistrer' }}
       </button>
     </form>

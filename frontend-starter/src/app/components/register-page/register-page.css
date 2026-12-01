@@ -1,1 +1,16 @@
-:host { display: block; max-width: 520px; margin: 0 auto; }
+/* Carte de compte étroite, centrée sous la barre de l'application. */
+:host {
+  display: block;
+  max-width: 26rem;
+  margin: 8vh auto 0;
+}
+
+h1 {
+  margin-bottom: 0.4rem;
+  font-size: 1.4rem;
+}
+
+button[type='submit'] {
+  margin-top: 0.6rem;
+  padding: 0.65rem 1rem;
+}

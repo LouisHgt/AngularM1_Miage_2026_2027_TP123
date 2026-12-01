@@ -1,0 +1,26 @@
+:host {
+  display: block;
+}
+
+.vu-meter {
+  display: flex;
+  align-items: stretch;
+  gap: 0.3rem;
+  height: var(--meter-height, 28px);
+}
+
+.sides {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-3);
+}
+
+canvas {
+  display: block;
+  width: var(--vu-width, 120px);
+  height: 100%;
+}

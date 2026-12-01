@@ -63,12 +63,12 @@ On garde une interface accessible : chaque bouton rotatif est un vrai contrôle 
 | Graphe de lecture | `AudioBufferSourceNode → EQ → effets → Gain → StereoPanner → Analyser → master` | ordre imposé par le cahier des charges, EQ toujours en premier |
 | Graphe d'entrée | `MediaStreamSource → EQ → distorsion (WaveShaper) → delay`, puis d'un côté le monitoring et de l'autre `MediaRecorder` | cahier des charges |
 | Format d'un effet | `interface AudioEffect { input; output; params; dispose() }` | les effets sont interchangeables et testables séparément |
-| Séparation IA | `demucs-web` et `onnxruntime-web` dans un **Web Worker** | l'inférence prend plusieurs secondes et ne doit pas figer l'interface |
-| Cache | IndexedDB pour le modèle (téléchargé une seule fois depuis le CDN) et pour les stems calculés, rangés par identifiant de piste | on évite de retélécharger le modèle et de recalculer la séparation |
+| Séparation IA | `onnxruntime-web` dans un **Web Worker**, avec les modèles Spleeter (mode Rapide) et Demucs (mode Qualité) | l'inférence peut durer plusieurs minutes et ne doit pas figer l'interface |
+| Cache | IndexedDB pour les modèles (téléchargés une fois depuis la release GitHub, via le proxy `/api/models/:name` du backend) et pour les stems calculés, rangés par identifiant de piste (3 brouillons au maximum) | on évite de retélécharger le modèle et de recalculer la séparation |
 | Vitesse et tonalité | `signalsmith-stretch` (AudioWorklet) | `playbackRate` seul change aussi la hauteur |
 | Visualisation | `AnalyserNode` dessiné dans un `<canvas>` avec `requestAnimationFrame` | vu-mètres et spectre en temps réel |
 | Sauvegarde des prises | upload via `TrackService.upload()` existant, au format `audio/webm` (Opus) | un WAV de 3 minutes dépasse la limite de 25 Mo du backend |
-| Backend | **une seule modification** : accepter `audio/webm` dans la liste des types MIME, avec un test backend | c'est le format natif de `MediaRecorder` dans Chrome |
+| Backend | Stockage partagé des audios dans MongoDB GridFS, et acceptation de `audio/webm` dans la liste des types MIME, avec tests backend | les fichiers sont accessibles depuis tous les postes connectés au même backend et au même cluster |
 | Architecture Angular | services dans `src/app/shared`, Signals, route `/studio/:id` en lazy loading | normes des TD (`best-practices.md`) |
 
 ### Tests et rapport
@@ -94,7 +94,8 @@ Deux axes qui se touchent le moins possible. Leur seul point de contact est le *
 - `AudioContextService` et `StudioStore` (Signal `tracks`, `addTrack()`, `removeTrack()`).
 - Route lazy `/studio/:id` protégée par `authGuard` : chargement de la piste via `TrackService.audio(id)`, puis `decodeAudioData`, puis ajout dans le store.
 - Bouton « Ouvrir dans le studio » sur les cards de la bibliothèque.
-- Les premiers tests (store et chargement), le squelette de `REPORT.md`, une fusion sur `main`.
+- Les premiers tests (store et chargement), le squelette de `REPORT.md`.
+- Branche `feat/commun-studio-skeleton` créée depuis `dev`, pull request vers `dev`, puis `git merge dev` dans `dev-louis` et `dev-remi`.
 
 ### Membre A : lecture, mixage et effets
 
@@ -122,8 +123,22 @@ La séparation IA (B1) est la partie la plus risquée : modèle lourd, temps de 
 
 ### Règles de travail
 
-- Une branche par mission (`feat/a1-playback-engine`, `feat/b1-stem-separation`…), une pull request vers `main`.
-- **Relecture croisée** de chaque pull request par l'autre membre : chacun doit pouvoir expliquer tout le projet.
+- **Branches** :
+
+  ```text
+  main                      ← rendus (fusion de dev à la fin de chaque TP)
+   └── dev                  ← intégration, toujours buildable et testée
+        ├── feat/commun-*   ← travail commun (étape 0, modèles partagés) : PR directe vers dev
+        ├── dev-louis       ← branche personnelle de Louis
+        │    └── feat/<mission>   ← PR vers dev-louis
+        └── dev-remi        ← branche personnelle de Rémi
+             └── feat/<mission>   ← PR vers dev-remi
+  ```
+
+  - Une branche `feat/` par mission (`feat/a1-playback-engine`, `feat/b1-stem-separation`…), créée depuis la branche personnelle et fusionnée dedans par pull request.
+  - Quand une mission est terminée (tests et build verts), la branche personnelle est fusionnée dans `dev` par pull request.
+  - Après chaque fusion commune, chacun récupère `dev` dans sa branche personnelle (`git merge dev`) pour rester à jour, en particulier sur `StudioStore` et `AudioEffect`.
+- **Relecture croisée** des pull requests vers `dev` par l'autre membre : chacun doit pouvoir expliquer tout le projet.
 - Les composants n'appellent jamais `HttpClient` ni la Web Audio API directement : tout passe par les services.
 - Nettoyage dans `DestroyRef.onDestroy` : arrêter les sources, fermer le micro, terminer le Worker, révoquer les ObjectURL.
 - Ne jamais logger le JWT ni le mot de passe.

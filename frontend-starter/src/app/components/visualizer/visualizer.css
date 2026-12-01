@@ -1,0 +1,38 @@
+:host {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: #000;
+}
+
+.scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: opacity 1.2s ease;
+}
+
+/* Repos (aucun son) : le visuel continue de tourner, calme et atténué. */
+:host(.resting) .scene {
+  opacity: 0.35;
+}
+
+/* Plein écran : les commandes par-dessus le visuel, en bas à droite. */
+.hud {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  padding: 0.25rem;
+  color: #f2f4f8;
+  background: rgb(10 12 16 / 72%);
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: var(--radius-lg);
+  font-size: 0.95rem;
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+
+.hud:hover,
+.hud:focus-within {
+  opacity: 1;
+}

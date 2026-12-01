@@ -1,0 +1,212 @@
+<section class="live" aria-labelledby="live-input-title">
+  <div class="live-header">
+    <h2 id="live-input-title">Entrée live</h2>
+    @if (isOn()) {
+      <span class="badge" role="status">● Active</span>
+    }
+  </div>
+
+  @if (!isOn()) {
+    <p class="hint">Guitare sur une carte son, ou micro. Le navigateur demandera l’autorisation.</p>
+    <button type="button" class="start primary" (click)="start()" [disabled]="isStarting()">
+      {{ isStarting() ? 'Autorisation en attente…' : '🎙 Activer l’entrée' }}
+    </button>
+  } @else {
+    <div class="row">
+      <label class="device">
+        <span class="visually-hidden">Entrée audio</span>
+        <!--
+          La sélection est portée par chaque option, pas par [value] du <select> :
+          la liste arrive après l'ouverture de l'entrée, et un [value] posé avant
+          les options n'est pas réappliqué (la liste restait sur « Par défaut »).
+        -->
+        <select
+          (change)="selectDevice($any($event.target).value)"
+          [disabled]="live.switching()"
+          title="Carte son ou micro utilisé"
+        >
+          @for (device of live.devices(); track device.id) {
+            <option [value]="device.id" [selected]="device.id === live.deviceId()">{{ device.label }}</option>
+          }
+        </select>
+      </label>
+      <app-vu-meter [source]="live" label="Entrée" />
+    </div>
+
+    <div class="row controls">
+      <app-knob
+        label="Gain"
+        ariaLabel="Gain d’entrée"
+        [value]="live.inputGain()"
+        (valueChange)="live.setInputGain($event)"
+        [max]="maxGain"
+        [step]="0.05"
+        [defaultValue]="1"
+        [format]="formatVolume"
+        [size]="30"
+      />
+      <button
+        type="button"
+        class="toggle monitor"
+        [attr.aria-pressed]="live.monitoring()"
+        (click)="live.toggleMonitoring()"
+        title="Entendre l’entrée en direct, avec ses effets"
+      >
+        🎧 Écoute
+      </button>
+      <app-knob
+        label="Écoute"
+        ariaLabel="Volume de l’écoute"
+        [value]="live.monitorVolume()"
+        (valueChange)="live.setMonitorVolume($event)"
+        [max]="maxMonitor"
+        [defaultValue]="1"
+        [format]="formatVolume"
+        [size]="30"
+      />
+      <button
+        type="button"
+        class="toggle fx"
+        [attr.aria-pressed]="effectsOpen()"
+        (click)="toggleEffects.emit()"
+        aria-label="Effets de l’entrée live"
+        [title]="'Chaîne d’entrée active : ' + activeEffects()"
+      >
+        FX
+      </button>
+      <button type="button" class="stop" (click)="live.stop()">Couper</button>
+    </div>
+
+    <p class="chain">Effets actifs : {{ activeEffects() }}</p>
+    @if (live.monitoring()) {
+      <p class="warning" role="status">Mets un casque : sans casque, le haut-parleur repart dans le micro (larsen).</p>
+    }
+    @if (live.latencyMs(); as latency) {
+      <p class="latency">
+        Latence compensée sur les prises ≈ sortie {{ latency }} ms
+        @if (inputLatencyMs()) {
+          + entrée {{ inputLatencyMs() }} ms
+        }
+      </p>
+    }
+
+    <!-- Enregistrement (B5). -->
+    <div class="row record" role="group" aria-label="Enregistrement">
+      <button
+        type="button"
+        class="rec"
+        [class.on]="recording.isRecording()"
+        [attr.aria-pressed]="recording.isRecording()"
+        [disabled]="recording.status() === 'processing'"
+        (click)="toggleRecording()"
+        [title]="recording.isRecording() ? 'Arrêter la prise' : 'Enregistrer par-dessus le morceau (la lecture démarre)'"
+      >
+        {{ recording.isRecording() ? '■ Arrêter' : '● REC' }}
+      </button>
+      <label class="source">
+        <span class="visually-hidden">Son enregistré</span>
+        <select
+          (change)="setSource($any($event.target).value)"
+          [disabled]="recording.status() !== 'idle'"
+          title="Avec effets : le son entendu est enregistré tel quel. Son brut : sans les effets d’entrée."
+        >
+          <option value="wet" [selected]="recording.source() === 'wet'">Avec effets</option>
+          <option value="dry" [selected]="recording.source() === 'dry'">Son brut</option>
+        </select>
+      </label>
+      @if (recording.isRecording()) {
+        <span class="rec-time" role="timer" aria-live="off">● {{ formatDuration(recording.elapsed()) }}</span>
+      } @else if (recording.status() === 'processing') {
+        <span class="rec-time" role="status">Traitement de la prise…</span>
+      }
+    </div>
+    @if (placementWarning()) {
+      <p class="warning">{{ placementWarning() }}</p>
+    }
+    @if (pitchNotice()) {
+      <p class="notice">{{ pitchNotice() }}</p>
+    }
+  }
+
+  @if (live.error()) {
+    <p class="error" role="alert">{{ live.error() }}</p>
+  }
+  @if (recording.error()) {
+    <p class="error" role="alert">{{ recording.error() }}</p>
+  }
+
+  <!-- Prises : elles restent listées même si l'entrée est coupée. -->
+  @if (recording.takes().length > 0) {
+    <div class="takes">
+      <h3>Prises</h3>
+      <ul>
+        @for (take of recording.takes(); track take.id) {
+          <li class="take">
+            <span class="take-name">
+              {{ take.name }}
+              <small>
+                {{ formatDuration(take.duration) }} · {{ take.source === 'wet' ? 'avec effets' : 'son brut' }}
+                @if (take.recordedRate !== 1) {
+                  · à {{ formatRate(take.recordedRate) }}
+                }
+              </small>
+            </span>
+            <span class="nudge" role="group" [attr.aria-label]="'Placement de ' + take.name">
+              <button
+                type="button"
+                (click)="nudge(take, -1)"
+                [attr.aria-label]="'Avancer ' + take.name + ' de ' + nudgeStep + ' ms'"
+                title="Plus tôt : si la prise est en retard sur le morceau"
+              >
+                ◀
+              </button>
+              <button
+                type="button"
+                class="nudge-value"
+                (click)="resetNudge(take)"
+                [disabled]="take.nudgeMs === 0"
+                [attr.aria-label]="'Décalage de ' + take.name + ' : ' + formatNudge(take.nudgeMs) + '. Remettre à 0'"
+                title="Décalage manuel (clique pour le remettre à 0)"
+              >
+                {{ formatNudge(take.nudgeMs) }}
+              </button>
+              <button
+                type="button"
+                (click)="nudge(take, 1)"
+                [attr.aria-label]="'Retarder ' + take.name + ' de ' + nudgeStep + ' ms'"
+                title="Plus tard : si la prise est en avance sur le morceau"
+              >
+                ▶
+              </button>
+            </span>
+            <button
+              type="button"
+              class="save"
+              [class.saved]="take.save === 'saved'"
+              [disabled]="take.save === 'saving' || take.save === 'saved'"
+              (click)="saveTake(take)"
+              [attr.aria-label]="'Enregistrer ' + take.name + ' dans la bibliothèque'"
+            >
+              {{ saveLabel(take) }}
+            </button>
+            <button
+              type="button"
+              class="remove"
+              (click)="recording.removeTake(take.id)"
+              [attr.aria-label]="'Retirer ' + take.name + ' du studio'"
+              title="Retirer la prise du studio"
+            >
+              ✕
+            </button>
+            @if (take.error) {
+              <span class="error" role="alert">{{ take.error }}</span>
+            }
+          </li>
+        }
+      </ul>
+      @if (recording.calibrationMs() !== 0) {
+        <p class="calibration">Les prochaines prises seront décalées de {{ formatNudge(recording.calibrationMs()) }}.</p>
+      }
+    </div>
+  }
+</section>

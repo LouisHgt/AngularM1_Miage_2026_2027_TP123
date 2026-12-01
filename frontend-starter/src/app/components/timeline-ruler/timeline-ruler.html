@@ -1,0 +1,13 @@
+<div class="ruler" aria-hidden="true" (click)="onClick($event)" title="Clique pour placer la lecture">
+  @if (loopStyle(); as region) {
+    <div class="loop" [class.active]="loopEnabled()" [style.left.%]="region.left" [style.width.%]="region.width"></div>
+  }
+  @for (tick of ticks(); track tick.seconds) {
+    <span class="tick" [class.major]="tick.major" [style.left.%]="tick.percent">
+      @if (tick.major) {
+        <span class="label">{{ tick.label }}</span>
+      }
+    </span>
+  }
+  <span class="playhead" [style.left.%]="playheadPercent()"></span>
+</div>
