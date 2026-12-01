@@ -1001,7 +1001,9 @@ Refaire l'interface et l'ergonomie pour que l'application ressemble à un vrai s
 ## Vérifications réalisées par le binôme
 
 - Rémi a demandé que le visuel soit le fond de tout le studio, plutôt qu'une fenêtre à
-  part : fait dans un second temps (voir REPORT.md).
+  part, puis qu'il se fige quand le son est en pause : faits dans un second temps (voir
+  REPORT.md). Un test a montré que, juste après l'ouverture, le visuel bougeait encore
+  1,5 s après la pause ; corrigé (la pause fige tout de suite).
 - À faire : relecture par Louis, surtout du studio (A1 à A5), et essai sur sa machine
   et sur l'écran de démo ; plein écran du visuel dans Chrome.
 
