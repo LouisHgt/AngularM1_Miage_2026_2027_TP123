@@ -277,6 +277,15 @@ describe('PlaybackEngineService', () => {
       expect(context.panners[1].connect).toHaveBeenCalledWith(master);
     });
 
+    it('expose le bus maître pour les vu-mètres (B3), une fois créé à la première lecture', async () => {
+      expect(engine.output()).toBeNull();
+      await engine.play();
+      expect(engine.output()).toBe(context.gains[0]);
+      engine.pause();
+      await engine.play();
+      expect(engine.output()).toBe(context.gains[0]);
+    });
+
     it('une piste coupée démarre avec un gain à 0', async () => {
       store.updateMixer({ mutedTrackIds: ['voix'] });
       await engine.play();

@@ -14,12 +14,15 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../confirm-dialog/con
 import { EffectsPanelComponent } from '../effects-panel/effects-panel';
 import { KnobComponent } from '../knob/knob';
 import { WaveformComponent } from '../waveform/waveform';
+import { SpectrumComponent } from '../spectrum/spectrum';
+import { VuMeterComponent } from '../vu-meter/vu-meter';
+import { OutputAnalysisService } from '../../shared/services/output-analysis.service';
 import { trackPan, trackVolume } from '../../shared/models/mixer-state.model';
 import { formatPan, formatRate, formatSemitones, formatVolume } from '../../shared/utils/mixer-format';
 import { MIN_LOOP_LENGTH } from '../../shared/utils/loop-region';
 
 @Component({
-  imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent],
+  imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent, SpectrumComponent, VuMeterComponent],
   host: { '(document:keydown.space)': 'onSpace($event)' },
   templateUrl: './studio-page.html',
   styleUrl: './studio-page.css',
@@ -30,6 +33,8 @@ export class StudioPageComponent {
   private readonly audioContext = inject(AudioContextService);
   readonly stemSeparation = inject(StemSeparationService);
   readonly engine = inject(PlaybackEngineService);
+  /** Niveaux et spectre du mix (B3), lus par les vu-mètres et l'analyseur de spectre. */
+  readonly output = inject(OutputAnalysisService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
 
