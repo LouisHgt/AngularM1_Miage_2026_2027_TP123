@@ -1,14 +1,20 @@
-<section class="studio" [class.has-fx]="selectedTrack() || inputFxOpen()">
+<section class="studio" [class.has-fx]="selectedTrack() || inputFxOpen()" [class.with-visual]="visualizer.enabled()">
+  <!-- Fond animé (bonus) : derrière tout le studio, visible autour et à travers les panneaux. -->
+  @if (visualizer.enabled()) {
+    <app-visualizer class="backdrop" />
+  }
+
   <!-- Barre du haut : retour, titre du morceau, séparation IA. -->
   <div class="topbar">
-    <a class="back" routerLink="/tracks">← Bibliothèque</a>
+    <a class="back" routerLink="/tracks" aria-label="Retour à la bibliothèque">← Bibliothèque</a>
     <div class="title">
       <p class="eyebrow">STUDIO</p>
-      <h1>{{ songTitle }}</h1>
+      <h1 [title]="songTitle">{{ songTitle }}</h1>
     </div>
 
     @if (!loading() && !error()) {
       <div class="separation" role="group" aria-label="Séparer les stems">
+        <span class="separation-label" aria-hidden="true">Stems IA</span>
         <label class="separation-mode">
           <span class="visually-hidden">Traitement de la séparation</span>
           <select
@@ -21,7 +27,12 @@
             <option value="quality">Qualité (plus lent)</option>
           </select>
         </label>
-        <button type="button" (click)="separateOriginal()" [disabled]="stemSeparation.status() === 'running'">
+        <button
+          type="button"
+          class="primary"
+          (click)="separateOriginal()"
+          [disabled]="stemSeparation.status() === 'running'"
+        >
           {{ stemSeparation.status() === 'running' ? 'Séparation en cours…' : 'Séparer les stems' }}
         </button>
       </div>
@@ -33,8 +44,242 @@
   } @else if (error()) {
     <p class="card state error" role="alert">{{ error() }}</p>
   } @else {
-    <!-- Messages de la séparation et du brouillon : une ligne discrète sous la barre. -->
-    @if (hasSeparationMessage()) {
+    <!-- Transport : lecture, temps, boucle, vitesse et tonalité, niveaux, volume général. -->
+    <div class="transport" role="group" aria-label="Transport">
+      <div class="transport-buttons">
+        <button type="button" class="transport-stop" (click)="stopPlayback()" aria-label="Stop, retour au début">
+          ⏹ Stop
+        </button>
+        <button type="button" class="transport-play" [class.playing]="engine.isPlaying()" (click)="togglePlay()">
+          {{ engine.isPlaying() ? '⏸ Pause' : '▶ Lecture' }}
+        </button>
+      </div>
+
+      <div class="lcd" aria-live="off">
+        <span class="lcd-caption" aria-hidden="true">Position</span>
+        <span class="transport-time">
+          {{ formatTime(engine.position()) }} / {{ formatTime(engine.duration()) }}
+        </span>
+      </div>
+
+      <div class="loop-controls" role="group" aria-label="Boucle A–B">
+        <button
+          type="button"
+          class="loop-toggle"
+          [attr.aria-pressed]="studio.mixer().loopEnabled"
+          [disabled]="!studio.mixer().loop"
+          [title]="studio.mixer().loop ? 'Activer ou couper la boucle' : 'Glisse sur une forme d’onde ou utilise A et B pour créer une boucle'"
+          (click)="studio.toggleLoop()"
+        >
+          🔁 Boucle
+        </button>
+        <button type="button" (click)="setLoopPoint('start')" aria-label="Placer le début de boucle (A) sur la position de lecture">
+          A
+        </button>
+        <button type="button" (click)="setLoopPoint('end')" aria-label="Placer la fin de boucle (B) sur la position de lecture">
+          B
+        </button>
+        @if (studio.mixer().loop; as loop) {
+          <span class="loop-range">{{ formatLoopTime(loop.start) }} → {{ formatLoopTime(loop.end) }}</span>
+          <button type="button" class="loop-clear" (click)="clearLoop()" aria-label="Effacer la boucle">✕</button>
+        }
+      </div>
+
+      <div class="pitch-controls" role="group" aria-label="Vitesse et tonalité">
+        <app-knob
+          label="Vitesse"
+          ariaLabel="Vitesse de lecture"
+          [value]="studio.mixer().playbackRate"
+          (valueChange)="studio.setPlaybackRate($event)"
+          [min]="0.5"
+          [max]="1.5"
+          [step]="0.05"
+          [defaultValue]="1"
+          [bipolar]="true"
+          [format]="formatRate"
+          [size]="32"
+        />
+        <app-knob
+          label="Tonalité"
+          ariaLabel="Transposition"
+          [value]="studio.mixer().semitones"
+          (valueChange)="studio.setSemitones($event)"
+          [min]="-12"
+          [max]="12"
+          [step]="1"
+          [defaultValue]="0"
+          [bipolar]="true"
+          [format]="formatSemitones"
+          [size]="32"
+        />
+      </div>
+
+      <div class="meters" role="group" aria-label="Niveaux de sortie">
+        <app-spectrum [source]="output" />
+        <app-vu-meter [source]="output" />
+      </div>
+
+      <app-knob
+        class="master-knob"
+        label="Général"
+        ariaLabel="Volume général"
+        [value]="studio.mixer().masterVolume"
+        (valueChange)="studio.setMasterVolume($event)"
+        [max]="1.5"
+        [defaultValue]="1"
+        [format]="formatVolume"
+        [size]="36"
+      />
+
+      <button
+        type="button"
+        class="visual-toggle"
+        [attr.aria-pressed]="visualizer.enabled()"
+        (click)="visualizer.toggle()"
+        title="Fond animé qui réagit à la musique (WebGL)"
+      >
+        ✦ Visuel
+      </button>
+    </div>
+
+    <!-- Pistes : en-têtes à gauche, formes d'onde à droite. -->
+    <div class="workspace">
+      <div class="card tracks">
+        <h2 class="visually-hidden">Pistes</h2>
+        <div class="ruler-row">
+          <div class="ruler-head">
+            <span>Pistes</span>
+            <small>{{ studio.tracks().length }}</small>
+          </div>
+          <app-timeline-ruler
+            [duration]="engine.duration()"
+            [position]="engine.position()"
+            [loop]="studio.mixer().loop"
+            [loopEnabled]="studio.mixer().loopEnabled"
+            (seek)="seekTo($event)"
+          />
+        </div>
+        <ul class="track-list">
+          @for (track of studio.tracks(); track track.id) {
+            <li
+              class="track-row"
+              [class.silent]="!engine.audibleIds().has(track.id)"
+              [class.selected]="studio.mixer().selectedTrackId === track.id"
+              [style.--track-color]="trackColor(track)"
+            >
+              <div class="channel" role="group" [attr.aria-label]="'Réglages de ' + track.name">
+                <div class="channel-title" [title]="track.name">
+                  <strong>{{ shortName(track) }}</strong>
+                  <small>{{ kindLabel(track) }}</small>
+                </div>
+                <div class="channel-controls">
+                  <button
+                    type="button"
+                    class="toggle mute"
+                    [attr.aria-pressed]="isMuted(track.id)"
+                    [attr.aria-label]="'Couper ' + track.name"
+                    [title]="muteTitle(track)"
+                    (click)="studio.toggleMute(track.id)"
+                  >
+                    M
+                  </button>
+                  <button
+                    type="button"
+                    class="toggle solo"
+                    [attr.aria-pressed]="isSolo(track.id)"
+                    [attr.aria-label]="'Solo ' + track.name"
+                    title="Écouter seulement les pistes en solo"
+                    (click)="studio.toggleSolo(track.id)"
+                  >
+                    S
+                  </button>
+                  <button
+                    type="button"
+                    class="toggle fx"
+                    [attr.aria-pressed]="studio.mixer().selectedTrackId === track.id"
+                    [attr.aria-label]="'Effets de ' + track.name"
+                    title="Ouvrir la chaîne d’effets de la piste"
+                    (click)="toggleEffects(track.id)"
+                  >
+                    FX
+                  </button>
+                  <app-knob
+                    label="Vol."
+                    [ariaLabel]="'Volume de ' + track.name"
+                    [value]="volume(track.id)"
+                    (valueChange)="studio.setTrackVolume(track.id, $event)"
+                    [max]="1.5"
+                    [defaultValue]="1"
+                    [format]="formatVolume"
+                    [size]="28"
+                  />
+                  <app-knob
+                    label="Bal."
+                    [ariaLabel]="'Balance de ' + track.name"
+                    [value]="pan(track.id)"
+                    (valueChange)="studio.setTrackPan(track.id, $event)"
+                    [min]="-1"
+                    [max]="1"
+                    [defaultValue]="0"
+                    [bipolar]="true"
+                    [format]="formatPan"
+                    [size]="28"
+                  />
+                </div>
+              </div>
+              <app-waveform
+                [buffer]="track.buffer"
+                [label]="track.name"
+                [position]="engine.position()"
+                [duration]="engine.duration()"
+                [loop]="studio.mixer().loop"
+                [loopEnabled]="studio.mixer().loopEnabled"
+                (seek)="seekTo($event)"
+                (loopSelect)="selectLoop($event.a, $event.b)"
+              />
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+
+    <!-- Bas du studio : entrée live (B4) à gauche, rack d'effets à droite. -->
+    <div class="bottom">
+      <app-live-input-panel
+        class="card live-dock"
+        [effectsOpen]="inputFxOpen()"
+        [songTitle]="songTitle"
+        (toggleEffects)="toggleInputEffects()"
+      />
+
+      <!-- Rack d'effets de la piste choisie (ou de l'entrée live), dans l'ordre où le son les traverse. -->
+      @if (selectedTrack(); as track) {
+        <app-effects-panel
+          class="card fx-dock"
+          [trackId]="track.id"
+          [trackName]="shortName(track)"
+          [style.--track-color]="trackColor(track)"
+          (closed)="studio.selectTrack(null)"
+        />
+      } @else if (inputFxOpen()) {
+        <app-effects-panel
+          class="card fx-dock"
+          [trackId]="liveInputId"
+          trackName="Entrée live"
+          (closed)="studio.selectTrack(null)"
+        />
+      } @else {
+        <div class="card fx-hint">
+          <p>
+            <strong>Effets</strong> : clique sur <span class="key">FX</span> d’une piste ou de l’entrée live pour
+            ouvrir sa chaîne (EQ, filtre, compresseur, reverb, distorsion, delay).
+          </p>
+        </div>
+      }
+    </div>
+
+    <!-- Barre d'état : séparation, brouillon, préparation, boucle ; raccourcis. -->
+    <footer class="statusbar">
       <div class="messages">
         @if (stemSeparation.status() === 'running') {
           <span role="status">{{ stemSeparation.message() }} ({{ stemSeparation.progress() }} %)</span>
@@ -72,213 +317,16 @@
         @if (loopNotice()) {
           <span class="loop-notice" role="status">{{ loopNotice() }}</span>
         }
-      </div>
-    }
-
-    <!-- Transport : lecture, boucle, vitesse et tonalité, temps, volume général. -->
-    <div class="card transport" role="group" aria-label="Transport">
-      <div class="transport-buttons">
-        <button type="button" class="transport-play" (click)="togglePlay()">
-          {{ engine.isPlaying() ? '⏸ Pause' : '▶ Lecture' }}
-        </button>
-        <button type="button" (click)="stopPlayback()">⏹ Stop</button>
-      </div>
-      <div class="loop-controls" role="group" aria-label="Boucle A–B">
-        <button
-          type="button"
-          class="loop-toggle"
-          [attr.aria-pressed]="studio.mixer().loopEnabled"
-          [disabled]="!studio.mixer().loop"
-          [title]="studio.mixer().loop ? 'Activer ou couper la boucle' : 'Glisse sur une forme d’onde ou utilise A et B pour créer une boucle'"
-          (click)="studio.toggleLoop()"
-        >
-          🔁 Boucle
-        </button>
-        <button type="button" (click)="setLoopPoint('start')" aria-label="Placer le début de boucle (A) sur la position de lecture">
-          A
-        </button>
-        <button type="button" (click)="setLoopPoint('end')" aria-label="Placer la fin de boucle (B) sur la position de lecture">
-          B
-        </button>
-        @if (studio.mixer().loop; as loop) {
-          <span class="loop-range">{{ formatLoopTime(loop.start) }} → {{ formatLoopTime(loop.end) }}</span>
-          <button type="button" class="loop-clear" (click)="clearLoop()" aria-label="Effacer la boucle">✕</button>
+        @if (!hasSeparationMessage()) {
+          <span class="ready">Prêt</span>
         }
       </div>
-      <div class="pitch-controls" role="group" aria-label="Vitesse et tonalité">
-        <app-knob
-          label="Vitesse"
-          ariaLabel="Vitesse de lecture"
-          [value]="studio.mixer().playbackRate"
-          (valueChange)="studio.setPlaybackRate($event)"
-          [min]="0.5"
-          [max]="1.5"
-          [step]="0.05"
-          [defaultValue]="1"
-          [bipolar]="true"
-          [format]="formatRate"
-          [size]="34"
-        />
-        <app-knob
-          label="Tonalité"
-          ariaLabel="Transposition"
-          [value]="studio.mixer().semitones"
-          (valueChange)="studio.setSemitones($event)"
-          [min]="-12"
-          [max]="12"
-          [step]="1"
-          [defaultValue]="0"
-          [bipolar]="true"
-          [format]="formatSemitones"
-          [size]="34"
-        />
-      </div>
-      <span class="transport-time">
-        {{ formatTime(engine.position()) }} / {{ formatTime(engine.duration()) }}
-      </span>
-      <div class="meters" role="group" aria-label="Niveaux de sortie">
-        <app-spectrum [source]="output" />
-        <app-vu-meter [source]="output" />
-      </div>
-      <button
-        type="button"
-        class="visual-toggle"
-        [attr.aria-pressed]="visualizer.enabled()"
-        (click)="visualizer.toggle()"
-        title="Fond animé qui réagit à la musique (WebGL)"
-      >
-        ✦ Visuel
-      </button>
-      <app-knob
-        class="master-knob"
-        label="Général"
-        ariaLabel="Volume général"
-        [value]="studio.mixer().masterVolume"
-        (valueChange)="studio.setMasterVolume($event)"
-        [max]="1.5"
-        [defaultValue]="1"
-        [format]="formatVolume"
-        [size]="34"
-      />
-    </div>
-
-    <!-- Fond animé (bonus) : visualiseur MilkDrop branché sur le bus master. -->
-    @if (visualizer.enabled()) {
-      <app-visualizer class="card visual-stage" />
-    }
-
-    <!-- Pistes : réglages à gauche, forme d'onde à droite. Défilement interne si besoin. -->
-    <div class="card tracks">
-      <h2 class="visually-hidden">Pistes</h2>
-      <ul class="track-list">
-        @for (track of studio.tracks(); track track.id) {
-          <li
-            class="track-row"
-            [class.silent]="!engine.audibleIds().has(track.id)"
-            [class.selected]="studio.mixer().selectedTrackId === track.id"
-          >
-            <div class="channel" role="group" [attr.aria-label]="'Réglages de ' + track.name">
-              <div class="channel-title" [title]="track.name">
-                <strong>{{ shortName(track) }}</strong>
-                <small>{{ kindLabel(track) }}</small>
-              </div>
-              <div class="channel-controls">
-                <button
-                  type="button"
-                  class="toggle mute"
-                  [attr.aria-pressed]="isMuted(track.id)"
-                  [attr.aria-label]="'Couper ' + track.name"
-                  [title]="muteTitle(track)"
-                  (click)="studio.toggleMute(track.id)"
-                >
-                  M
-                </button>
-                <button
-                  type="button"
-                  class="toggle solo"
-                  [attr.aria-pressed]="isSolo(track.id)"
-                  [attr.aria-label]="'Solo ' + track.name"
-                  title="Écouter seulement les pistes en solo"
-                  (click)="studio.toggleSolo(track.id)"
-                >
-                  S
-                </button>
-                <button
-                  type="button"
-                  class="toggle fx"
-                  [attr.aria-pressed]="studio.mixer().selectedTrackId === track.id"
-                  [attr.aria-label]="'Effets de ' + track.name"
-                  title="Ouvrir la chaîne d’effets de la piste"
-                  (click)="toggleEffects(track.id)"
-                >
-                  FX
-                </button>
-                <app-knob
-                  label="Vol."
-                  [ariaLabel]="'Volume de ' + track.name"
-                  [value]="volume(track.id)"
-                  (valueChange)="studio.setTrackVolume(track.id, $event)"
-                  [max]="1.5"
-                  [defaultValue]="1"
-                  [format]="formatVolume"
-                  [size]="30"
-                />
-                <app-knob
-                  label="Bal."
-                  [ariaLabel]="'Balance de ' + track.name"
-                  [value]="pan(track.id)"
-                  (valueChange)="studio.setTrackPan(track.id, $event)"
-                  [min]="-1"
-                  [max]="1"
-                  [defaultValue]="0"
-                  [bipolar]="true"
-                  [format]="formatPan"
-                  [size]="30"
-                />
-              </div>
-            </div>
-            <app-waveform
-              [buffer]="track.buffer"
-              [label]="track.name"
-              [position]="engine.position()"
-              [duration]="engine.duration()"
-              [loop]="studio.mixer().loop"
-              [loopEnabled]="studio.mixer().loopEnabled"
-              (seek)="seekTo($event)"
-              (loopSelect)="selectLoop($event.a, $event.b)"
-            />
-          </li>
-        }
-      </ul>
-    </div>
-
-    <!-- Bas du studio : entrée live (B4) à gauche, rack d'effets à droite. -->
-    <div class="bottom">
-      <app-live-input-panel
-        class="card live-dock"
-        [effectsOpen]="inputFxOpen()"
-        [songTitle]="songTitle"
-        (toggleEffects)="toggleInputEffects()"
-      />
-
-      <!-- Rack d'effets de la piste choisie (ou de l'entrée live), dans l'ordre où le son les traverse. -->
-      @if (selectedTrack(); as track) {
-        <app-effects-panel
-          class="card fx-dock"
-          [trackId]="track.id"
-          [trackName]="shortName(track)"
-          (closed)="studio.selectTrack(null)"
-        />
-      } @else if (inputFxOpen()) {
-        <app-effects-panel
-          class="card fx-dock"
-          [trackId]="liveInputId"
-          trackName="Entrée live"
-          (closed)="studio.selectTrack(null)"
-        />
-      } @else {
-        <p class="card fx-hint">Effets : clique sur <strong>FX</strong> d’une piste ou de l’entrée live pour ouvrir sa chaîne (EQ, filtre, compresseur, reverb, distorsion, delay).</p>
+      @if (visualizer.enabled()) {
+        <app-visualizer-controls class="visual-controls" />
       }
-    </div>
+      <p class="shortcuts" aria-hidden="true">
+        <span class="key">Espace</span> lecture · glisser sur une piste : boucle A–B · double-clic sur un bouton : valeur par défaut
+      </p>
+    </footer>
   }
 </section>

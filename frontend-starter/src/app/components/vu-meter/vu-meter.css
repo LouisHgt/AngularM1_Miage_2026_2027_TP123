@@ -16,7 +16,7 @@
   font-size: 0.65rem;
   font-weight: 600;
   line-height: 1;
-  color: #3f5a53;
+  color: var(--text-3);
 }
 
 canvas {

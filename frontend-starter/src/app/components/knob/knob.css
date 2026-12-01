@@ -14,8 +14,8 @@
 }
 
 .knob:focus-visible {
-  outline: 3px solid #1f6f5c;
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--focus);
 }
 
 svg {
@@ -30,21 +30,25 @@ svg {
 }
 
 .track {
-  stroke: #d5e2de;
+  stroke: var(--panel-3);
 }
 
 .value {
-  stroke: #1f6f5c;
+  stroke: var(--knob-color, var(--accent));
 }
 
 .cap {
-  fill: #ffffff;
-  stroke: #9fb8b1;
+  fill: var(--panel-2);
+  stroke: var(--line-strong);
   stroke-width: 1;
 }
 
+.knob:hover .cap {
+  fill: var(--panel-3);
+}
+
 .needle {
-  stroke: #173f35;
+  stroke: var(--text);
   stroke-width: 2.5;
   stroke-linecap: round;
 }
@@ -53,8 +57,8 @@ svg {
   /* Un parent peut masquer la légende (--knob-caption: none) quand la place manque ;
      la valeur reste dans l'info-bulle et pour les lecteurs d'écran. */
   display: var(--knob-caption, inline);
-  font-size: 0.72rem;
-  color: #3f5a53;
+  font-size: 0.7rem;
+  color: var(--text-3);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }

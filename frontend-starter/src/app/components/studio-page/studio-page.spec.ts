@@ -396,6 +396,26 @@ describe('StudioPageComponent', () => {
       expect(panel.componentInstance.songTitle()).toBe(component.songTitle);
     });
 
+    it('donne une couleur à chaque piste selon son rôle, comme un vrai studio', async () => {
+      await openStudio();
+      const track = (kind: 'original' | 'stem' | 'recording', name: string) => ({ id: name, name, kind, buffer: BUFFER });
+      expect(component.trackColor(track('original', 'Morceau'))).toBe('var(--track-original)');
+      expect(component.trackColor(track('stem', 'Morceau — Voix'))).toBe('var(--track-voice)');
+      expect(component.trackColor(track('stem', 'Morceau — Batterie'))).toBe('var(--track-drums)');
+      expect(component.trackColor(track('stem', 'Morceau — Basse'))).toBe('var(--track-bass)');
+      expect(component.trackColor(track('stem', 'Morceau — Autres'))).toBe('var(--track-other)');
+      expect(component.trackColor(track('recording', 'Prise 1'))).toBe('var(--track-take)');
+    });
+
+    it('affiche une règle de temps au-dessus des pistes et une barre d’état', async () => {
+      await openStudio();
+      expect(element().querySelector('app-timeline-ruler')).not.toBeNull();
+      expect(element().querySelector('.statusbar .messages')).not.toBeNull();
+      expect(element().querySelector('.statusbar .shortcuts')?.textContent).toContain('Espace');
+      const row = element().querySelector('.track-row') as HTMLElement;
+      expect(row.style.getPropertyValue('--track-color')).toBe('var(--track-original)');
+    });
+
     it('le bouton Visuel montre ou cache le fond animé (bonus)', async () => {
       localStorage.removeItem('webjam.visualizer');
       await openStudio();
@@ -408,6 +428,10 @@ describe('StudioPageComponent', () => {
       expect(TestBed.inject(MusicVisualizerService).enabled()).toBe(true);
       expect(toggle?.getAttribute('aria-pressed')).toBe('true');
       expect(element().querySelector('app-visualizer')).not.toBeNull();
+      // Le visuel est le fond du studio ; ses commandes sont dans la barre d'état.
+      expect(element().querySelector('.studio')?.classList).toContain('with-visual');
+      expect(element().querySelector('.studio > app-visualizer.backdrop')).not.toBeNull();
+      expect(element().querySelector('.statusbar app-visualizer-controls')).not.toBeNull();
 
       toggle?.click();
       fixture.detectChanges();

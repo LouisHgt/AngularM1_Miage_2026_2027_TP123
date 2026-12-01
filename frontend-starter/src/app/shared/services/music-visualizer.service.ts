@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { MilkdropVisualizer, VISUALIZER_LOADER, VisualizerLibrary, WEBGL2_SUPPORT, renderSize } from '../audio/visualizer';
 import { startAnimationLoop } from '../utils/animation-loop';
 import { AudioContextService } from './audio-context.service';
+import { LiveInputService } from './live-input.service';
 import { PlaybackEngineService } from './playback-engine.service';
 
 export type VisualizerStatus = 'off' | 'loading' | 'on' | 'unsupported' | 'error';
@@ -24,6 +25,7 @@ const STORAGE_KEY = 'webjam.visualizer';
 @Injectable({ providedIn: 'root' })
 export class MusicVisualizerService {
   private readonly engine = inject(PlaybackEngineService);
+  private readonly live = inject(LiveInputService);
   private readonly audioContext = inject(AudioContextService);
   private readonly load = inject(VISUALIZER_LOADER);
   private readonly supportsWebGl2 = inject(WEBGL2_SUPPORT);
@@ -37,6 +39,16 @@ export class MusicVisualizerService {
   readonly presetName = computed(() => this.presetNames()[this.presetIndex()] ?? '');
   /** Change de preset tout seul pendant la lecture (coupé si l'utilisateur limite les animations). */
   readonly autoCycle = signal(!prefersReducedMotion());
+  /**
+   * Vrai quand du son passe : le morceau joue, ou l'entrée live est ouverte avec
+   * son écoute. Sinon le visuel est au repos : il continue de tourner, sans son
+   * pour le faire réagir, et l'affichage l'atténue (voir `app-visualizer`).
+   */
+  readonly playing = computed(
+    () => this.engine.isPlaying() || (this.live.status() === 'on' && this.live.monitoring()),
+  );
+  /** Le visuel occupe tout l'écran (Échap pour sortir). */
+  readonly fullscreen = signal(false);
 
   private library: VisualizerLibrary | null = null;
   private visualizer = signal<MilkdropVisualizer | null>(null);
@@ -45,6 +57,7 @@ export class MusicVisualizerService {
   private stopLoop: () => void = () => undefined;
   private renderedSize = '';
   private lastSwitch = 0;
+  private lastFrame = 0;
   /** Incrémenté à chaque attach/detach : un chargement arrivé en retard est ignoré. */
   private generation = 0;
 
@@ -72,6 +85,27 @@ export class MusicVisualizerService {
 
   previous(): void {
     this.selectPreset(this.presetIndex() - 1);
+  }
+
+  /**
+   * Plein écran sur le visuel seul : l'élément qui contient le canvas (le
+   * composant), pour garder ses commandes par-dessus.
+   */
+  toggleFullscreen(): void {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.();
+      return;
+    }
+    this.canvas?.parentElement?.requestFullscreen?.().catch(() => undefined);
+  }
+
+  /** Appelé à chaque changement de plein écran du document. */
+  syncFullscreen(): void {
+    const target = this.canvas?.parentElement ?? null;
+    this.fullscreen.set(!!target && typeof document !== 'undefined' && document.fullscreenElement === target);
   }
 
   /** Prête un canvas au visualiseur : charge la bibliothèque si besoin et lance l'animation. */
@@ -105,6 +139,7 @@ export class MusicVisualizerService {
       visualizer.loadPreset(this.library.presets[names[this.presetIndex()]], 0);
       this.visualizer.set(visualizer);
       this.lastSwitch = 0;
+      this.lastFrame = 0;
       this.stopLoop = startAnimationLoop((now) => this.frame(visualizer, now));
       this.status.set('on');
     } catch (loadError) {
@@ -121,7 +156,11 @@ export class MusicVisualizerService {
   /** Reprend le canvas : arrête l'animation, débranche le son et libère le contexte WebGL. */
   detach(): void {
     this.generation++;
+    if (this.fullscreen() && typeof document !== 'undefined' && document.fullscreenElement) {
+      void document.exitFullscreen?.();
+    }
     this.release();
+    this.fullscreen.set(false);
     this.status.set('off');
   }
 
@@ -175,12 +214,17 @@ export class MusicVisualizerService {
     }
   }
 
-  /** Une image : suit la taille du canvas, change de preset si c'est l'heure, dessine. */
+  /**
+   * Une image : suit la taille du canvas, change de preset si c'est l'heure, dessine.
+   * Le visuel est dessiné même sans son : il réagit alors au silence et redevient calme.
+   */
   private frame(visualizer: MilkdropVisualizer, now: number): void {
     const canvas = this.canvas;
     if (!canvas) {
       return;
     }
+    const delta = this.lastFrame ? now - this.lastFrame : 0;
+    this.lastFrame = now;
     const size = this.canvasSize(canvas);
     const key = `${size.width}x${size.height}`;
     if (key !== this.renderedSize) {
@@ -191,7 +235,10 @@ export class MusicVisualizerService {
     }
     if (this.lastSwitch === 0) {
       this.lastSwitch = now;
-    } else if (this.autoCycle() && this.engine.isPlaying() && now - this.lastSwitch >= AUTO_CYCLE_MS) {
+    } else if (!this.playing()) {
+      // Le temps passé au repos ne compte pas pour le changement automatique.
+      this.lastSwitch += delta;
+    } else if (this.autoCycle() && now - this.lastSwitch >= AUTO_CYCLE_MS) {
       this.next();
       this.lastSwitch = now;
     }

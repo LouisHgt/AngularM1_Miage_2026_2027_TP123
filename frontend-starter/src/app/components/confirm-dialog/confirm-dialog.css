@@ -1,1 +1,4 @@
-.danger { --mat-button-filled-container-color: #b3261e; --mat-button-filled-label-text-color: white; }
+.danger {
+  --mat-button-filled-container-color: var(--danger);
+  --mat-button-filled-label-text-color: var(--danger-ink);
+}
