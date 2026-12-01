@@ -37,6 +37,8 @@ export class MusicVisualizerService {
   readonly presetName = computed(() => this.presetNames()[this.presetIndex()] ?? '');
   /** Change de preset tout seul pendant la lecture (coupé si l'utilisateur limite les animations). */
   readonly autoCycle = signal(!prefersReducedMotion());
+  /** Le visuel occupe tout l'écran (Échap pour sortir). */
+  readonly fullscreen = signal(false);
 
   private library: VisualizerLibrary | null = null;
   private visualizer = signal<MilkdropVisualizer | null>(null);
@@ -72,6 +74,27 @@ export class MusicVisualizerService {
 
   previous(): void {
     this.selectPreset(this.presetIndex() - 1);
+  }
+
+  /**
+   * Plein écran sur le visuel seul : l'élément qui contient le canvas (le
+   * composant), pour garder ses commandes par-dessus.
+   */
+  toggleFullscreen(): void {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.();
+      return;
+    }
+    this.canvas?.parentElement?.requestFullscreen?.().catch(() => undefined);
+  }
+
+  /** Appelé à chaque changement de plein écran du document. */
+  syncFullscreen(): void {
+    const target = this.canvas?.parentElement ?? null;
+    this.fullscreen.set(!!target && typeof document !== 'undefined' && document.fullscreenElement === target);
   }
 
   /** Prête un canvas au visualiseur : charge la bibliothèque si besoin et lance l'animation. */
@@ -121,7 +144,11 @@ export class MusicVisualizerService {
   /** Reprend le canvas : arrête l'animation, débranche le son et libère le contexte WebGL. */
   detach(): void {
     this.generation++;
+    if (this.fullscreen() && typeof document !== 'undefined' && document.fullscreenElement) {
+      void document.exitFullscreen?.();
+    }
     this.release();
+    this.fullscreen.set(false);
     this.status.set('off');
   }
 

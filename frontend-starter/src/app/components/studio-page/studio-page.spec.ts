@@ -428,6 +428,10 @@ describe('StudioPageComponent', () => {
       expect(TestBed.inject(MusicVisualizerService).enabled()).toBe(true);
       expect(toggle?.getAttribute('aria-pressed')).toBe('true');
       expect(element().querySelector('app-visualizer')).not.toBeNull();
+      // Le visuel est le fond du studio ; ses commandes sont dans la barre d'état.
+      expect(element().querySelector('.studio')?.classList).toContain('with-visual');
+      expect(element().querySelector('.studio > app-visualizer.backdrop')).not.toBeNull();
+      expect(element().querySelector('.statusbar app-visualizer-controls')).not.toBeNull();
 
       toggle?.click();
       fixture.detectChanges();

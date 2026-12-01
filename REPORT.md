@@ -1229,7 +1229,8 @@ colorées, règle de temps, transport compact, barre d'état.
     de lecture), et un en-tête par piste avec une **couleur par rôle** (original en
     bleu, voix en rose, batterie en jaune, basse en violet, autres en cyan, prises en
     rouge). La forme d'onde reprend la couleur de sa piste ;
-  - **scène animée** (bonus) à droite des pistes, ou dessous sur un écran moyen ;
+  - **fond animé** (bonus) derrière tout le studio : visible autour des panneaux et,
+    atténué, à travers eux ; ses commandes sont dans la barre d'état ;
   - **dock** : entrée live et rack d'effets. Les effets sont des modules de rack, avec un
     voyant d'alimentation et un câble entre deux modules ;
   - **barre d'état** : progression de la séparation, brouillon, préparation et messages
@@ -1280,6 +1281,32 @@ colorées, règle de temps, transport compact, barre d'état.
   - bibliothèque et connexion.
 - Un défaut trouvé au passage, et corrigé : sur téléphone, le nom de l'application
   chevauchait le menu.
+
+### Fond animé derrière le studio (demande du binôme)
+
+Dans un premier temps, le visuel du bonus était une scène à côté des pistes. À la
+demande de Rémi, il est devenu le **fond de tout le studio** :
+
+- `app-visualizer` est posé en `position: absolute` derrière les panneaux
+  (`.backdrop`, `z-index: 0`), et les panneaux passent au-dessus (`z-index: 1`).
+- Avec le visuel, les panneaux deviennent semi-transparents (76 % d'opacité, 84 % pour
+  les en-têtes de pistes et la règle), et l'espace entre eux s'élargit pour laisser
+  voir le visuel autour. Les formes d'onde gardent un fond sombre teinté de la couleur
+  de la piste, pour rester lisibles.
+- Pas de flou derrière les panneaux (`backdrop-filter`) : il serait recalculé à chaque
+  image du visuel, sur toute la surface du studio.
+- Le visuel étant derrière les panneaux, ses commandes (preset, ‹ ›, Auto, plein écran)
+  passent dans la **barre d'état**, avec un nouveau composant `app-visualizer-controls`.
+  En plein écran, le même composant s'affiche par-dessus le visuel. Le plein écran est
+  géré par le service (`toggleFullscreen`, `syncFullscreen`).
+- Tests (+5) : `visualizer-controls.spec.ts` (3), `visualizer.spec.ts` (commandes
+  seulement en plein écran, suivi du plein écran), `music-visualizer.service.spec.ts`
+  (+1, plein écran), et `studio-page.spec.ts` (visuel en fond, commandes dans la barre
+  d'état). `npm test` : 395 tests frontend dans 43 fichiers ; `npm run build` passe.
+- Navigateur, en 1024 × 768 et 1440 × 900 pendant la lecture : visuel derrière tout le
+  studio, panneaux et formes d'onde lisibles, console vide. Le navigateur intégré de
+  l'outil refuse le plein écran (« Permissions check failed ») : il reste à l'essayer
+  dans Chrome.
 
 ### Limites
 

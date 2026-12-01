@@ -22,6 +22,7 @@ import { RecordingService } from '../../shared/services/recording.service';
 import { LIVE_INPUT_ID } from '../../shared/models/live-input.model';
 import { LiveInputPanelComponent } from '../live-input-panel/live-input-panel';
 import { VisualizerComponent } from '../visualizer/visualizer';
+import { VisualizerControlsComponent } from '../visualizer-controls/visualizer-controls';
 import { TimelineRulerComponent } from '../timeline-ruler/timeline-ruler';
 import { MusicVisualizerService } from '../../shared/services/music-visualizer.service';
 import { trackPan, trackVolume } from '../../shared/models/mixer-state.model';
@@ -29,7 +30,7 @@ import { formatPan, formatRate, formatSemitones, formatVolume } from '../../shar
 import { MIN_LOOP_LENGTH } from '../../shared/utils/loop-region';
 
 @Component({
-  imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent, SpectrumComponent, VuMeterComponent, LiveInputPanelComponent, VisualizerComponent, TimelineRulerComponent],
+  imports: [RouterLink, WaveformComponent, KnobComponent, EffectsPanelComponent, SpectrumComponent, VuMeterComponent, LiveInputPanelComponent, VisualizerComponent, VisualizerControlsComponent, TimelineRulerComponent],
   host: { '(document:keydown.space)': 'onSpace($event)' },
   templateUrl: './studio-page.html',
   styleUrl: './studio-page.css',

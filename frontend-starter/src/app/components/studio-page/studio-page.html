@@ -1,4 +1,9 @@
-<section class="studio" [class.has-fx]="selectedTrack() || inputFxOpen()" [class.with-stage]="visualizer.enabled()">
+<section class="studio" [class.has-fx]="selectedTrack() || inputFxOpen()" [class.with-visual]="visualizer.enabled()">
+  <!-- Fond animé (bonus) : derrière tout le studio, visible autour et à travers les panneaux. -->
+  @if (visualizer.enabled()) {
+    <app-visualizer class="backdrop" />
+  }
+
   <!-- Barre du haut : retour, titre du morceau, séparation IA. -->
   <div class="topbar">
     <a class="back" routerLink="/tracks" aria-label="Retour à la bibliothèque">← Bibliothèque</a>
@@ -137,7 +142,7 @@
       </button>
     </div>
 
-    <!-- Pistes (en-têtes à gauche, formes d'onde à droite) et scène animée (bonus). -->
+    <!-- Pistes : en-têtes à gauche, formes d'onde à droite. -->
     <div class="workspace">
       <div class="card tracks">
         <h2 class="visually-hidden">Pistes</h2>
@@ -236,10 +241,6 @@
           }
         </ul>
       </div>
-
-      @if (visualizer.enabled()) {
-        <app-visualizer class="card visual-stage" />
-      }
     </div>
 
     <!-- Bas du studio : entrée live (B4) à gauche, rack d'effets à droite. -->
@@ -320,6 +321,9 @@
           <span class="ready">Prêt</span>
         }
       </div>
+      @if (visualizer.enabled()) {
+        <app-visualizer-controls class="visual-controls" />
+      }
       <p class="shortcuts" aria-hidden="true">
         <span class="key">Espace</span> lecture · glisser sur une piste : boucle A–B · double-clic sur un bouton : valeur par défaut
       </p>
