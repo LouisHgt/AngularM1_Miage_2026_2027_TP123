@@ -2,6 +2,7 @@ import { EffectState } from '../models/audio-effect.model';
 import {
   addEffect,
   defaultChain,
+  defaultInputChain,
   eqId,
   moveEffect,
   removeEffect,
@@ -69,5 +70,14 @@ describe('chaîne d’effets', () => {
     moveEffect(chain, 'f', 1);
     setEffectParam(chain, 'f', 'cutoff', 300);
     expect(chain).toEqual(copy);
+  });
+
+  it('chaîne de l’entrée live : EQ actif, puis distorsion et delay prêts mais contournés', () => {
+    const chain = defaultInputChain('live');
+    expect(chain.map((effect) => effect.type)).toEqual(['eq', 'distortion', 'delay']);
+    expect(chain.map((effect) => effect.bypass)).toEqual([false, true, true]);
+    expect(chain[0].id).toBe(eqId('live'));
+    // Les règles de la chaîne s'appliquent aussi : l'EQ reste en tête.
+    expect(moveEffect(chain, 'live:distortion', -1)).toBe(chain);
   });
 });

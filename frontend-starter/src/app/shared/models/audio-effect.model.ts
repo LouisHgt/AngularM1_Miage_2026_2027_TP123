@@ -1,5 +1,5 @@
 /** Effets disponibles. L'EQ est toujours le premier de la chaîne d'une piste. */
-export type EffectType = 'eq' | 'filter' | 'compressor' | 'reverb';
+export type EffectType = 'eq' | 'filter' | 'compressor' | 'reverb' | 'distortion' | 'delay';
 
 /** Unité d'affichage d'un paramètre. */
 export type EffectParamUnit = 'Hz' | 'dB' | '%' | 'ms' | 's' | 'ratio' | 'q';

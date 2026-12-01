@@ -8,6 +8,7 @@ import { PlaybackEngineService } from '../../shared/services/playback-engine.ser
 import { StemSeparationService } from '../../shared/services/stem-separation.service';
 import { StudioStore } from '../../shared/services/studio.store';
 import { TrackService } from '../../shared/services/track.service';
+import { LiveInputService } from '../../shared/services/live-input.service';
 import { StudioPageComponent } from './studio-page';
 
 const BUFFER = {
@@ -342,6 +343,47 @@ describe('StudioPageComponent', () => {
 
       component.deleteDraft();
       expect(deleteDraft).toHaveBeenCalledWith('track-1');
+    });
+  });
+
+  describe('entrée live (B4)', () => {
+    async function openStudio() {
+      audio.mockReturnValue(of(new Blob(['audio'], { type: 'audio/mpeg' })));
+      fixture = TestBed.createComponent(StudioPageComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+    const element = () => fixture.nativeElement as HTMLElement;
+
+    it('affiche la zone « Entrée live » en bas du studio', async () => {
+      await openStudio();
+      expect(element().querySelector('.bottom app-live-input-panel h2')?.textContent).toContain('Entrée live');
+    });
+
+    it('ouvre la chaîne d’entrée dans le rack, et une piste la remplace', async () => {
+      await openStudio();
+      component.toggleInputEffects();
+      fixture.detectChanges();
+      expect(component.inputFxOpen()).toBe(true);
+      const panel = element().querySelector('app-effects-panel section');
+      expect(panel?.getAttribute('aria-label')).toBe('Effets de Entrée live');
+      expect(panel?.textContent).toContain('Distorsion');
+      expect(panel?.textContent).toContain('Delay');
+
+      component.toggleEffects('track-1');
+      fixture.detectChanges();
+      expect(component.inputFxOpen()).toBe(false);
+      expect(element().querySelector('app-effects-panel section')?.getAttribute('aria-label')).toBe(
+        'Effets de Original',
+      );
+    });
+
+    it('quitter le studio coupe l’entrée live', async () => {
+      await openStudio();
+      const stop = vi.spyOn(TestBed.inject(LiveInputService), 'stop');
+      fixture.destroy();
+      expect(stop).toHaveBeenCalled();
     });
   });
 });

@@ -5,6 +5,7 @@ import { EffectState, EffectType } from '../models/audio-effect.model';
 import { MAX_VOLUME, MixerState } from '../models/mixer-state.model';
 import { LoopRegion, normalizeLoop, setLoopPoint } from '../utils/loop-region';
 import { StudioTrack } from '../models/studio-track.model';
+import { LIVE_INPUT_ID } from '../models/live-input.model';
 
 const INITIAL_MIXER_STATE: MixerState = {
   selectedTrackId: null,
@@ -26,6 +27,11 @@ const clamp = (value: number, min: number, max: number): number => Math.min(max,
 
 function toggle(ids: string[], id: string): string[] {
   return ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
+}
+
+/** Chaîne de départ : un EQ à plat pour une piste, EQ + distorsion + delay pour l'entrée live (B4). */
+function defaultChainFor(trackId: string): EffectState[] {
+  return trackId === LIVE_INPUT_ID ? chain.defaultInputChain(trackId) : chain.defaultChain(trackId);
 }
 
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
@@ -134,7 +140,7 @@ export class StudioStore {
 
   /** Chaîne d'effets d'une piste, EQ en premier. */
   trackEffects(trackId: string): EffectState[] {
-    return this.effects()[trackId] ?? chain.defaultChain(trackId);
+    return this.effects()[trackId] ?? defaultChainFor(trackId);
   }
 
   addEffect(trackId: string, type: EffectType): void {
@@ -162,7 +168,7 @@ export class StudioStore {
   }
 
   private updateChain(trackId: string, change: (effects: EffectState[]) => EffectState[]): void {
-    this.effects.update((all) => ({ ...all, [trackId]: change(all[trackId] ?? chain.defaultChain(trackId)) }));
+    this.effects.update((all) => ({ ...all, [trackId]: change(all[trackId] ?? defaultChainFor(trackId)) }));
   }
 
   /** Vide le studio : à appeler quand on ouvre ou quitte le studio d'un morceau. */

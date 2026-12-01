@@ -1,0 +1,112 @@
+:host {
+  display: block;
+}
+
+.live {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.live-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.badge {
+  color: #1d755e;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.hint,
+.chain,
+.latency {
+  color: #3f5a53;
+}
+
+.latency {
+  font-size: 0.75rem;
+}
+
+.warning {
+  color: #7a4f00;
+}
+
+.error {
+  color: #b3261e;
+}
+
+.start {
+  justify-self: start;
+  padding: 0.5rem 0.9rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.7rem;
+}
+
+.device {
+  margin: 0;
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+select {
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #b8cbc5;
+  border-radius: 8px;
+}
+
+.controls button {
+  padding: 0.35rem 0.6rem;
+}
+
+.toggle {
+  border: 1px solid #9fb8b1;
+  background: #ffffff;
+  color: #173f35;
+  font-weight: 700;
+}
+
+.toggle.monitor[aria-pressed='true'] {
+  background: #f2c14e;
+  border-color: #b8860b;
+  color: #3d2c00;
+}
+
+.toggle.fx[aria-pressed='true'] {
+  background: #1f6f5c;
+  border-color: #1f6f5c;
+  color: #ffffff;
+}
+
+.stop {
+  margin-left: auto;
+  background: #ffffff;
+  color: #9b2c2c;
+  border: 1px solid #d9a3a3;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -891,3 +891,142 @@ saturation, et la répartition du son entre graves et aigus, en temps réel.
   échantillons (*true peak*) n'est pas détecté.
 - Le fond animé du plan (spectre ou WebGL derrière le studio) n'est pas fait : il reste
   le bonus butterchurn.
+
+## Mission B4 — Entrée live
+
+### Objectif
+
+Jouer par-dessus le morceau : brancher une guitare (sur une carte son) ou un micro,
+le traiter par une chaîne d'effets d'entrée et l'écouter en direct, synchronisé avec
+la lecture.
+
+### Fonctionnalités réalisées
+
+- Zone **« Entrée live »** en bas à gauche du studio (la place prévue dans « Place
+  libre pour la suite »), à côté du rack d'effets :
+  - bouton **Activer l'entrée**, qui déclenche la demande d'autorisation du navigateur ;
+  - **choix de l'entrée** (carte son, micro USB, micro intégré) ; changer d'entrée
+    rouvre le flux sur la nouvelle ; la liste se met à jour quand on branche ou
+    débranche une carte son ;
+  - **vu-mètre d'entrée** (le composant de B3) et bouton **Gain** pour régler le niveau ;
+  - **Écoute** en direct, coupée par défaut, avec son volume ; un message conseille
+    le casque dès qu'elle est active ;
+  - **FX** : ouvre la chaîne d'entrée dans le rack d'effets existant ; la ligne
+    « Effets actifs » résume ce qui est allumé (« EQ graphique ▸ Distorsion ») ;
+  - **Couper** libère le micro (le voyant du navigateur s'éteint), comme le fait aussi
+    le retour à la bibliothèque ;
+  - latence de sortie annoncée par le navigateur (≈ 50 ms mesurés ici).
+- **Messages d'erreur clairs** : autorisation refusée (avec la marche à suivre), aucune
+  entrée, entrée occupée par une autre application, entrée disparue, page non
+  sécurisée, et entrée débranchée pendant l'utilisation.
+- **Deux nouveaux effets**, **Distorsion** (saturation, tonalité, niveau) et **Delay**
+  (temps, répétitions, mélange). Ils sont aussi proposés dans le rack des pistes, comme
+  le suggère le sujet.
+
+### Choix techniques
+
+- **Graphe d'entrée**, conforme au cahier des charges, l'EQ en tête :
+
+  ```text
+  getUserMedia → MediaStreamSource → Gain d'entrée (mono) ─┬─→ début de chaîne → EQ → Distorsion → Delay → sortie ─→ Écoute → master
+                                                           └─→ vu-mètre d'entrée                                └─→ (B5 : MediaRecorder)
+  ```
+
+- **Capture sans traitement de la voix** : `echoCancellation`, `noiseSuppression` et
+  `autoGainControl` à `false`. Pensés pour les appels, ils écrasent le son d'un
+  instrument. Contrepartie : sans casque, le haut-parleur repart dans le micro, d'où
+  l'écoute coupée par défaut.
+- **Entrée ramenée en mono** (`channelCount: 1`, `explicit`, `speakers`) : une guitare
+  branchée sur l'entrée 1 d'une interface stéréo ne s'entendrait sinon qu'à gauche.
+- **Chaîne d'entrée rangée dans `StudioStore`** sous l'identifiant `LIVE_INPUT_ID`,
+  comme celle d'une piste. Le rack d'effets (A3) la modifie donc sans aucun
+  changement, et elle bénéficie des mêmes règles (EQ toujours premier). Sa chaîne de
+  départ est EQ actif, puis distorsion et delay prêts mais contournés : un micro n'a
+  pas besoin de distorsion.
+- **Branchement de la chaîne** : `syncEffectRack` (`shared/audio/effect-rack.ts`) suit
+  la même règle que le canal d'une piste dans le moteur : crée les effets ajoutés,
+  libère les effets retirés, et ne rebranche que si la liste ou l'ordre change. Le moteur
+  de Louis n'a pas été modifié pour cela ; les deux codes pourraient être fusionnés plus tard.
+- **Piège trouvé pendant la vérification** : rebrancher la chaîne débranche toutes les
+  sorties de son nœud d'entrée, ce qui coupait aussi le vu-mètre d'entrée (il restait
+  à −60 dB alors que le son passait). La chaîne a maintenant son propre nœud de départ.
+- **Écoute vers le bus master** : `PlaybackEngineService.masterBus()` (ajouté) crée le
+  bus s'il n'existe pas encore. L'entrée passe ainsi par le volume général, apparaît
+  sur les vu-mètres de sortie (B3), et utilise le même `AudioContext` que la lecture :
+  elle est synchronisée avec le morceau. Si le moteur recrée son bus, l'écoute le suit.
+- **Sortie de chaîne exposée** (`LiveInputService.output`, Signal) : l'enregistrement
+  (B5) s'y branchera pour enregistrer le son avec les effets.
+- **Distorsion** : `WaveShaperNode` avec la courbe `tanh(k·x) / tanh(k)`, `k` de 1 à 50
+  selon la saturation, suréchantillonnée 4× contre le repliement des aigus ; passe-bas
+  « tonalité » ; gain de sortie pour compenser le volume. La courbe n'est recalculée que
+  si la saturation change.
+- **Delay** : `DelayNode` (2 s maximum) avec une boucle de réinjection (permise parce
+  qu'elle contient un `DelayNode`), plafonnée à 90 % pour que les répétitions s'éteignent ;
+  mélange à puissance constante, comme la reverb.
+- **Ouvertures concurrentes** : un compteur invalide une ouverture encore en attente
+  d'autorisation si l'on coupe ou change d'entrée entre-temps ; le flux arrivé en retard
+  est aussitôt libéré.
+
+### Correction de mise en page
+
+Le studio était une grille à cinq lignes dont la quatrième s'étirait. Comme la ligne
+des messages n'existe pas toujours, c'est la ligne du bas (aide des effets) qui
+s'étirait, pas la liste des pistes. Avec l'entrée live en bas, il restait un grand vide.
+Le studio est maintenant une colonne flexible où seule la liste des pistes s'étire.
+
+### Tests et vérifications
+
+- Nouveaux tests (+51) :
+  - `distortion-delay.spec.ts` (10) : courbe symétrique, croissante, plus saturée quand
+    on monte, bornée ; branchement et réglages de la distorsion, courbe recalculée
+    seulement si besoin ; boucle de réinjection du delay et bornes ; catalogue ;
+  - `effect-rack.spec.ts` (5) : ordre de la chaîne, chaîne vide, réglage sans rebranchement,
+    retrait, changement d'ordre ;
+  - `media-error.spec.ts` (5) : un message par cas d'erreur, sans détail technique ;
+  - `live-input.service.spec.ts` (17) : contraintes de capture, reprise du contexte,
+    graphe complet, chaîne du store appliquée et suivie en direct, écoute coupée par
+    défaut puis réglée, gain borné, liste des entrées, niveaux, refus d'autorisation,
+    page non sécurisée, coupure, coupure pendant l'autorisation, changement d'entrée,
+    entrée débranchée, nouveau bus master ;
+  - `live-input-panel.spec.ts` (9) : états coupé, en attente, en erreur et actif,
+    changement d'entrée, vu-mètre, écoute et conseil du casque, FX et résumé, latence ;
+  - `effect-chain.spec.ts` (+1), `playback-engine.service.spec.ts` (+1),
+    `studio-page.spec.ts` (+3) : chaîne de départ de l'entrée, `masterBus()`, zone en bas
+    du studio, rack de l'entrée, entrée coupée en quittant le studio.
+- Le test Spleeter « plusieurs blocs » (B1) dépassait le délai de 5 s de Vitest (5,06 s
+  seul, 5,4 s avec le serveur de développement lancé) : délai explicite de 30 s. Ce test
+  n'utilise rien de ce qui a changé ici.
+- `npm test` : 322 tests passent dans 35 fichiers (319, puis +3 avec la correction
+  ci-dessous). `npm run build` passe.
+- **Essai du binôme dans Chrome avec un vrai micro : l'entrée fonctionne.** Un défaut
+  relevé : après un changement d'entrée, la liste restait affichée sur « Par défaut ».
+  - Cause : la sélection était posée par `[value]` sur le `<select>`. La liste des
+    entrées n'arrive qu'après l'ouverture du flux (les noms ne sont donnés qu'après
+    l'autorisation), et un `[value]` appliqué avant les options n'est pas réappliqué.
+    De plus, le bloc des réglages disparaissait le temps de rouvrir le flux, puis était
+    recréé.
+  - Correction : `[selected]` sur chaque option, et un état `switching` qui garde les
+    réglages affichés (liste grisée) pendant le changement.
+  - Vérifié : à l'ouverture sur l'entrée par défaut, la liste montre l'entrée réelle
+    (« Interface USB ») ; pendant un changement, la liste reste en place, grisée ; après,
+    elle montre la nouvelle entrée. Tests : +2 pour la zone, +1 pour le service.
+- Navigateur (le panneau navigateur de l'application bloque le micro) :
+  - **refus réel** : `NotAllowedError` reçu, message affiché en rouge sous le bouton ;
+  - **entrée simulée** (`getUserMedia` remplacé, pour ce test seulement, par une
+    sinusoïde de 220 Hz d'amplitude 0,3) : état actif, deux entrées listées, vu-mètre
+    d'entrée à −10,5 dB de crête et −13,4 dB RMS (valeurs attendues pour 0,3) ;
+    vu-mètres de sortie à −60 dB écoute coupée, −13,5 dB écoute active ; distorsion
+    activée depuis le rack : 3 bandes du spectre allumées avant, 11 après (les
+    harmoniques) ; « Couper » : flux arrêté (`ended`), sortie nulle, bouton d'activation revenu ;
+  - 1440 × 900 : zone d'entrée en bas à gauche, rack à droite, pistes étirées ;
+    375 × 812 : zones empilées, sans défilement horizontal.
+
+### Limites
+
+- Essayé avec un vrai micro ; reste à essayer avec une guitare sur une carte son, et le
+  débranchement de la carte son pendant l'utilisation.
+- La latence d'entrée (carte son → navigateur) n'est pas mesurable par la Web Audio API :
+  seule la latence de sortie est affichée. Le monitoring logiciel ajoute toujours un
+  petit retard ; une carte son avec écoute directe matérielle fait mieux.
+- L'entrée est traitée en mono : pas d'entrée stéréo (clavier, deux micros).
+- La chaîne d'entrée est remise à zéro en quittant le studio, comme celles des pistes.
