@@ -120,6 +120,13 @@ export class PlaybackEngineService {
     this.studio.tracks().reduce((longest, track) => Math.max(longest, track.buffer.duration || 0), 0),
   );
   readonly error = signal('');
+  /**
+   * Bus master, après le volume général : ce qu'on entend. Les vu-mètres et le
+   * spectre (B3) s'y branchent sans que le moteur les connaisse. Null avant la
+   * première lecture, parce que l'`AudioContext` n'est créé qu'après un geste.
+   */
+  private readonly masterOutput = signal<GainNode | null>(null);
+  readonly output = this.masterOutput.asReadonly();
   /** Vrai pendant le chargement de Signalsmith et la copie des pistes (première fois seulement). */
   readonly preparing = signal(false);
   readonly pitch = computed(
@@ -600,6 +607,7 @@ export class PlaybackEngineService {
       this.stretchLatency = null;
       this.master = context.createGain();
       this.master.connect(context.destination);
+      this.masterOutput.set(this.master);
     }
     this.master.gain.value = this.studio.mixer().masterVolume;
     return this.master;
