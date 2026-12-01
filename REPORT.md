@@ -996,7 +996,20 @@ Le studio est maintenant une colonne flexible où seule la liste des pistes s'é
 - Le test Spleeter « plusieurs blocs » (B1) dépassait le délai de 5 s de Vitest (5,06 s
   seul, 5,4 s avec le serveur de développement lancé) : délai explicite de 30 s. Ce test
   n'utilise rien de ce qui a changé ici.
-- `npm test` : 319 tests passent dans 35 fichiers. `npm run build` passe.
+- `npm test` : 322 tests passent dans 35 fichiers (319, puis +3 avec la correction
+  ci-dessous). `npm run build` passe.
+- **Essai du binôme dans Chrome avec un vrai micro : l'entrée fonctionne.** Un défaut
+  relevé : après un changement d'entrée, la liste restait affichée sur « Par défaut ».
+  - Cause : la sélection était posée par `[value]` sur le `<select>`. La liste des
+    entrées n'arrive qu'après l'ouverture du flux (les noms ne sont donnés qu'après
+    l'autorisation), et un `[value]` appliqué avant les options n'est pas réappliqué.
+    De plus, le bloc des réglages disparaissait le temps de rouvrir le flux, puis était
+    recréé.
+  - Correction : `[selected]` sur chaque option, et un état `switching` qui garde les
+    réglages affichés (liste grisée) pendant le changement.
+  - Vérifié : à l'ouverture sur l'entrée par défaut, la liste montre l'entrée réelle
+    (« Interface USB ») ; pendant un changement, la liste reste en place, grisée ; après,
+    elle montre la nouvelle entrée. Tests : +2 pour la zone, +1 pour le service.
 - Navigateur (le panneau navigateur de l'application bloque le micro) :
   - **refus réel** : `NotAllowedError` reçu, message affiché en rouge sous le bouton ;
   - **entrée simulée** (`getUserMedia` remplacé, pour ce test seulement, par une
@@ -1010,8 +1023,8 @@ Le studio est maintenant une colonne flexible où seule la liste des pistes s'é
 
 ### Limites
 
-- **Pas testé avec un vrai micro ni une vraie guitare** : à faire par le binôme dans
-  Chrome (`http://localhost:4200`), avec un casque.
+- Essayé avec un vrai micro ; reste à essayer avec une guitare sur une carte son, et le
+  débranchement de la carte son pendant l'utilisation.
 - La latence d'entrée (carte son → navigateur) n'est pas mesurable par la Web Audio API :
   seule la latence de sortie est affichée. Le monitoring logiciel ajoute toujours un
   petit retard ; une carte son avec écoute directe matérielle fait mieux.

@@ -62,6 +62,8 @@ export class LiveInputService implements LevelSource {
   readonly devices = signal<InputDevice[]>([]);
   /** Entrée choisie ; null = entrée par défaut du système. */
   readonly deviceId = signal<string | null>(null);
+  /** Vrai pendant qu'on rouvre le flux sur une autre entrée. */
+  readonly switching = signal(false);
   readonly monitoring = signal(false);
   readonly monitorVolume = signal(1);
   readonly inputGain = signal(1);
@@ -168,7 +170,12 @@ export class LiveInputService implements LevelSource {
   async selectDevice(deviceId: string): Promise<void> {
     this.deviceId.set(deviceId);
     if (this.status() === 'on' || this.status() === 'starting') {
-      await this.start(deviceId);
+      this.switching.set(true);
+      try {
+        await this.start(deviceId);
+      } finally {
+        this.switching.set(false);
+      }
     }
   }
 

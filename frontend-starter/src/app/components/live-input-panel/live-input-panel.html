@@ -15,13 +15,18 @@
     <div class="row">
       <label class="device">
         <span class="visually-hidden">Entrée audio</span>
+        <!--
+          La sélection est portée par chaque option, pas par [value] du <select> :
+          la liste arrive après l'ouverture de l'entrée, et un [value] posé avant
+          les options n'est pas réappliqué (la liste restait sur « Par défaut »).
+        -->
         <select
-          [value]="live.deviceId() ?? ''"
           (change)="selectDevice($any($event.target).value)"
+          [disabled]="live.switching()"
           title="Carte son ou micro utilisé"
         >
           @for (device of live.devices(); track device.id) {
-            <option [value]="device.id">{{ device.label }}</option>
+            <option [value]="device.id" [selected]="device.id === live.deviceId()">{{ device.label }}</option>
           }
         </select>
       </label>

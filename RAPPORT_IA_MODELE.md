@@ -780,9 +780,12 @@ rotatif de Louis.
 
 ## Vérifications réalisées par le binôme
 
-- À faire : essai dans Chrome avec un vrai micro puis une guitare sur la carte son, au
-  casque : autorisation, choix de l'entrée, gain, écoute synchronisée avec le morceau,
-  distorsion et delay à l'oreille, débranchement de la carte son pendant l'utilisation.
+- Essai dans Chrome avec un vrai micro : l'entrée fonctionne. Défaut relevé : après un
+  changement d'entrée, la liste restait affichée sur « Par défaut ». L'agent l'a
+  reproduit avec des entrées simulées (la sélection était posée avant l'arrivée des
+  options), corrigé, et ajouté trois tests.
+- Reste à faire : guitare sur la carte son, et débranchement de la carte son pendant
+  l'utilisation.
 
 ## Erreurs ou propositions rejetées
 
