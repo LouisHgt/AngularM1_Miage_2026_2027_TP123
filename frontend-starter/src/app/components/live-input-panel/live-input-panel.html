@@ -1,0 +1,92 @@
+<section class="live" aria-labelledby="live-input-title">
+  <div class="live-header">
+    <h2 id="live-input-title">Entrée live</h2>
+    @if (isOn()) {
+      <span class="badge" role="status">● Active</span>
+    }
+  </div>
+
+  @if (!isOn()) {
+    <p class="hint">Guitare sur une carte son, ou micro. Le navigateur demandera l’autorisation.</p>
+    <button type="button" class="start" (click)="start()" [disabled]="isStarting()">
+      {{ isStarting() ? 'Autorisation en attente…' : '🎙 Activer l’entrée' }}
+    </button>
+  } @else {
+    <div class="row">
+      <label class="device">
+        <span class="visually-hidden">Entrée audio</span>
+        <!--
+          La sélection est portée par chaque option, pas par [value] du <select> :
+          la liste arrive après l'ouverture de l'entrée, et un [value] posé avant
+          les options n'est pas réappliqué (la liste restait sur « Par défaut »).
+        -->
+        <select
+          (change)="selectDevice($any($event.target).value)"
+          [disabled]="live.switching()"
+          title="Carte son ou micro utilisé"
+        >
+          @for (device of live.devices(); track device.id) {
+            <option [value]="device.id" [selected]="device.id === live.deviceId()">{{ device.label }}</option>
+          }
+        </select>
+      </label>
+      <app-vu-meter [source]="live" label="Entrée" />
+    </div>
+
+    <div class="row controls">
+      <app-knob
+        label="Gain"
+        ariaLabel="Gain d’entrée"
+        [value]="live.inputGain()"
+        (valueChange)="live.setInputGain($event)"
+        [max]="maxGain"
+        [step]="0.05"
+        [defaultValue]="1"
+        [format]="formatVolume"
+        [size]="30"
+      />
+      <button
+        type="button"
+        class="toggle monitor"
+        [attr.aria-pressed]="live.monitoring()"
+        (click)="live.toggleMonitoring()"
+        title="Entendre l’entrée en direct, avec ses effets"
+      >
+        🎧 Écoute
+      </button>
+      <app-knob
+        label="Écoute"
+        ariaLabel="Volume de l’écoute"
+        [value]="live.monitorVolume()"
+        (valueChange)="live.setMonitorVolume($event)"
+        [max]="maxMonitor"
+        [defaultValue]="1"
+        [format]="formatVolume"
+        [size]="30"
+      />
+      <button
+        type="button"
+        class="toggle fx"
+        [attr.aria-pressed]="effectsOpen()"
+        (click)="toggleEffects.emit()"
+        aria-label="Effets de l’entrée live"
+        [title]="'Chaîne d’entrée active : ' + activeEffects()"
+      >
+        FX
+      </button>
+      <button type="button" class="stop" (click)="live.stop()">Couper</button>
+    </div>
+
+    <p class="chain">Effets actifs : {{ activeEffects() }}</p>
+    @if (live.monitoring()) {
+      <p class="warning" role="status">Mets un casque : sans casque, le haut-parleur repart dans le micro (larsen).</p>
+    }
+    @if (live.latencyMs(); as latency) {
+      <p class="latency">Latence de sortie ≈ {{ latency }} ms</p>
+    }
+  }
+
+  @if (live.error()) {
+    <p class="error" role="alert">{{ live.error() }}</p>
+  }
+</section>

@@ -49,6 +49,9 @@ function recordingContext() {
         release: param(0.25),
       }),
     createConvolver: () => node('convolver', { buffer: null }),
+    // Distorsion et delay (B4).
+    createWaveShaper: () => node('shaper', { curve: null, oversample: 'none' }),
+    createDelay: () => node('delay', { delayTime: param(0) }),
     createBuffer: (channels: number, length: number, sampleRate: number) => {
       context.buffers++;
       const data = Array.from({ length: channels }, () => new Float32Array(length));

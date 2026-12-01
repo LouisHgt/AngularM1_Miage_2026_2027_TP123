@@ -597,6 +597,15 @@ export class PlaybackEngineService {
     }
   }
 
+  /**
+   * Bus master, créé s'il n'existe pas encore. L'écoute de l'entrée live (B4) s'y
+   * branche : elle passe ainsi par le volume général et apparaît sur les vu-mètres
+   * de sortie, même avant la première lecture.
+   */
+  masterBus(): GainNode {
+    return this.masterFor(this.audioContext.getOrCreate());
+  }
+
   /** Bus de sortie commun à toutes les pistes, réglé par le volume général. */
   private masterFor(context: AudioContext): GainNode {
     if (!this.master || this.master.context !== context) {

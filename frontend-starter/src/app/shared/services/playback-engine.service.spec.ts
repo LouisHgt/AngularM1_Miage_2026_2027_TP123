@@ -286,6 +286,17 @@ describe('PlaybackEngineService', () => {
       expect(engine.output()).toBe(context.gains[0]);
     });
 
+    it('masterBus() crée le bus maître avant toute lecture, pour l’écoute de l’entrée live (B4)', async () => {
+      const master = engine.masterBus();
+      expect(master).toBe(context.gains[0]);
+      expect(master.connect).toHaveBeenCalledWith(context.destination);
+      expect(engine.output()).toBe(master);
+      expect(engine.masterBus()).toBe(master);
+      // La lecture réutilise ce même bus : pas de second bus maître.
+      await engine.play();
+      expect(context.panners[0].connect).toHaveBeenCalledWith(master);
+    });
+
     it('une piste coupée démarre avec un gain à 0', async () => {
       store.updateMixer({ mutedTrackIds: ['voix'] });
       await engine.play();
