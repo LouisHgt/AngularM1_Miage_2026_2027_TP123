@@ -61,6 +61,51 @@ p {
   color: var(--error-text);
 }
 
+.notice {
+  padding: 0.3rem 0.5rem;
+  color: var(--info-text);
+  background: rgb(96 165 250 / 12%);
+  border-radius: var(--radius);
+}
+
+.calibration {
+  margin-top: 0.35rem;
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
+/* Placement d'une prise : ◀ décalage ▶. */
+.nudge {
+  display: inline-flex;
+  align-items: center;
+}
+
+.take .nudge button {
+  padding: 0.28rem 0.4rem;
+  border-radius: 0;
+}
+
+.take .nudge button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.take .nudge button:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.take .nudge .nudge-value {
+  min-width: 4.2rem;
+  margin: 0 -1px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.take .nudge .nudge-value:disabled {
+  cursor: default;
+  opacity: 1;
+  color: var(--text-3);
+}
+
 .start {
   justify-self: start;
 }

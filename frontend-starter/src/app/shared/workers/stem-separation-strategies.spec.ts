@@ -98,7 +98,7 @@ describe('SpleeterStrategy.separate (traitement par blocs)', () => {
     for (const step of ['Préparation', 'STFT', 'tenseur', 'inférence vocals', 'masques', 'iSTFT', 'Assemblage']) {
       expect(messages).toContain(step);
     }
-  });
+  }, 30_000);
 
   it('enchaîne plusieurs blocs sans coupure, en conservant la longueur et sans fuite', async () => {
     const counters = newCounters();

@@ -6,10 +6,11 @@ import {
   asciiFileName,
   baseMimeType,
   extensionFor,
+  nudgeToSongSeconds,
   pickRecordingMimeType,
-  placeTake,
   recordingLatency,
   stripAudioExtension,
+  takeStartAt,
 } from '../utils/take-audio';
 import { LiveInputService } from './live-input.service';
 import { PlaybackEngineService } from './playback-engine.service';
@@ -22,6 +23,10 @@ export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const RECORDING_BITS_PER_SECOND = 160_000;
 /** Intervalle de remise des morceaux de fichier par `MediaRecorder`, en ms. */
 export const RECORDER_TIMESLICE_MS = 250;
+/** Décalage manuel maximal d'une prise, en millisecondes. */
+export const MAX_NUDGE_MS = 1000;
+
+const CALIBRATION_KEY = 'webjam.takeCalibrationMs';
 
 /** Enregistrement en cours : de quoi le terminer et caler la prise. */
 interface ActiveRecording {
@@ -32,6 +37,8 @@ interface ActiveRecording {
   source: RecordingSource;
   /** Position du morceau au départ de l'enregistrement. */
   startPosition: number;
+  /** Vitesse du morceau pendant la prise. */
+  rate: number;
   /** Latence compensée, en secondes. */
   latency: number;
   context: AudioContext;
@@ -52,7 +59,12 @@ interface ActiveRecording {
  *   calée sur le morceau, puis ajoutée au studio comme piste `recording` : elle est
  *   jouée et mixée comme les autres.
  * - Calage : la prise commence à la position du départ, moins la latence annoncée
- *   par le navigateur (on entend le morceau en retard, et on joue donc en retard).
+ *   par le navigateur : sortie (on entend le morceau en retard) et entrée (le son
+ *   de l'instrument arrive en retard). Ce qui reste se règle à la main : chaque
+ *   prise se décale par pas de 10 ms, et le dernier décalage choisi est appliqué
+ *   aux prises suivantes (il dépend de la carte son, pas de la prise).
+ * - La prise garde la vitesse et la tonalité de l'enregistrement : le moteur la
+ *   joue telle quelle, même si le morceau est ralenti ou transposé.
  * - La prise peut être envoyée à la bibliothèque avec l'upload existant
  *   (`TrackService.upload`), dans le format compressé de `MediaRecorder`.
  */
@@ -72,6 +84,11 @@ export class RecordingService {
   readonly isRecording = computed(() => this.status() === 'recording');
   /** L'enregistrement suppose l'entrée live ouverte. */
   readonly canRecord = computed(() => this.live.output() !== null && this.status() === 'idle');
+  /**
+   * Décalage appliqué aux nouvelles prises, en millisecondes : celui de la dernière
+   * prise réglée à la main. Retenu d'une visite à l'autre, comme un réglage de la carte son.
+   */
+  readonly calibrationMs = signal(readCalibration());
 
   private active: ActiveRecording | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -168,7 +185,8 @@ export class RecordingService {
       chunks: [],
       source,
       startPosition: this.engine.positionNow(),
-      latency: recordingLatency(context),
+      rate: this.studio.mixer().playbackRate,
+      latency: recordingLatency(context, this.live.inputLatency()),
       context,
       discarded: false,
     };
@@ -230,6 +248,37 @@ export class RecordingService {
     this.takes.update((takes) => takes.filter((take) => take.id !== id));
   }
 
+  /**
+   * Décale une prise de `deltaMs` millisecondes (négatif : plus tôt). Le décalage
+   * devient celui des prochaines prises.
+   */
+  nudgeTake(id: string, deltaMs: number): void {
+    const take = this.takes().find((item) => item.id === id);
+    if (take) {
+      this.setNudge(take, take.nudgeMs + deltaMs);
+    }
+  }
+
+  /** Remet une prise à la position calculée automatiquement. */
+  resetNudge(id: string): void {
+    const take = this.takes().find((item) => item.id === id);
+    if (take) {
+      this.setNudge(take, 0);
+    }
+  }
+
+  private setNudge(take: Take, nudgeMs: number): void {
+    const value = Math.round(Math.min(MAX_NUDGE_MS, Math.max(-MAX_NUDGE_MS, nudgeMs)));
+    const track = this.studio.tracks().find((item) => item.id === take.id);
+    if (!track) {
+      return;
+    }
+    this.updateTake(take.id, { nudgeMs: value });
+    this.studio.addTrack({ ...track, startAt: take.startAt + nudgeToSongSeconds(value, take.recordedRate) });
+    this.calibrationMs.set(value);
+    storeCalibration(value);
+  }
+
   /** Envoie la prise à la bibliothèque, avec l'upload existant. */
   saveTake(id: string, songTitle: string): void {
     const take = this.takes().find((item) => item.id === id);
@@ -280,24 +329,30 @@ export class RecordingService {
         throw new Error('Prise vide');
       }
       const decoded = await active.context.decodeAudioData(await blob.arrayBuffer());
-      const offset = active.startPosition - active.latency;
+      const startAt = takeStartAt(active.startPosition, active.latency, active.rate);
+      const nudgeMs = this.calibrationMs();
       const number = ++this.takeNumber;
       const take: Take = {
         id: `take-${Date.now()}-${number}`,
         name: `Prise ${number}`,
         duration: decoded.duration,
-        offset,
+        startAt,
+        recordedRate: active.rate,
+        nudgeMs,
         source: active.source,
         blob,
         save: 'unsaved',
         progress: 0,
         error: '',
       };
+      // La prise reste telle qu'enregistrée : le moteur la place et la joue à sa vitesse d'origine.
       this.studio.addTrack({
         id: take.id,
         name: take.name,
         kind: 'recording',
-        buffer: placeTake(active.context, decoded, offset),
+        buffer: decoded,
+        startAt: startAt + nudgeToSongSeconds(nudgeMs, active.rate),
+        recordedRate: active.rate,
       });
       this.takes.update((takes) => [...takes, take]);
     } catch (error) {
@@ -329,5 +384,22 @@ export class RecordingService {
       clearInterval(this.timer);
       this.timer = null;
     }
+  }
+}
+
+function readCalibration(): number {
+  try {
+    const value = Number(typeof localStorage !== 'undefined' ? localStorage.getItem(CALIBRATION_KEY) : 0);
+    return Number.isFinite(value) ? Math.min(MAX_NUDGE_MS, Math.max(-MAX_NUDGE_MS, Math.round(value))) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function storeCalibration(value: number): void {
+  try {
+    localStorage.setItem(CALIBRATION_KEY, String(value));
+  } catch {
+    // Stockage refusé : le réglage vaut pour cette visite.
   }
 }
