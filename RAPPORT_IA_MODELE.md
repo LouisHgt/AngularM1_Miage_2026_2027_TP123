@@ -667,3 +667,75 @@ Mission A5 : régler la vitesse et la tonalité séparément, avec `signalsmith-
 - Comment les lecteurs restent synchronisés (même `output`, même `input`, même vitesse).
 - Pourquoi on garde les sources natives à 100 %.
 - Comment la position se calcule quand la vitesse n'est pas 1.
+
+# Rapport d'usage de l'IA - TP5 : vu-mètres et spectre (B3)
+
+## Outil et modèle
+
+Claude Code (application de bureau), modèle Claude Opus 5.5.
+
+## Objectif
+
+Mission B3 : vu-mètres stéréo gauche et droite et spectre de fréquences en temps réel.
+
+## Prompt principal
+
+« Oui, lance B3 ».
+
+## Plan proposé par l'agent
+
+1. Lire le moteur de lecture (A1–A5) pour trouver où écouter le mix sans le modifier.
+2. Exposer le bus master du moteur, sans que le moteur connaisse la visualisation.
+3. Écrire les calculs purs (dBFS, crête, bandes logarithmiques), puis l'analyseur
+   stéréo et le service qui le branche.
+4. Deux composants canvas qui lisent une source à chaque image, réutilisables en B4.
+5. Tests, build, puis vérification dans le navigateur.
+
+## Vérifications réalisées par l'agent
+
+- `npm test` : 268 tests passent (+43). `npm run build` passe.
+- Navigateur : niveaux lus pendant la lecture, mute qui ramène les vu-mètres à −60 dB,
+  disposition à 1440 × 900 et 375 × 812.
+- Témoin de saturation souvent allumé : vérifié en comptant les échantillons du
+  fichier décodé. Le fichier sature vraiment par moments, mais le seuil de −0,1 dBFS
+  s'allumait aussi sur des crêtes à −0,1 ; il est passé à 0 dBFS.
+- Erreur corrigée dans un test : un faux `AnalyserNode` lisait sa taille de FFT avant
+  d'exister (accesseur évalué par l'opérateur de décomposition).
+
+## Vérifications réalisées par le binôme
+
+- À faire : juger à l'œil et à l'oreille sur les stems (voix seule, batterie seule) et
+  avec le volume général à 150 % (le témoin doit s'allumer).
+
+## Erreurs ou propositions rejetées
+
+| Proposition | Décision et raison |
+|---|---|
+| Brancher les analyseurs dans le moteur de lecture | écartée : le moteur expose seulement son bus master, la visualisation reste à part |
+| Lire la Web Audio API dans les composants | écartée : règle du plan ; les composants lisent une source, ce qui permet de les tester et de les réutiliser en B4 |
+| Seuil de saturation à −0,1 dBFS | écartée après essai : allumé trop souvent sur un morceau masterisé |
+| Spectre en barres linéaires | écartée : les graves tiendraient dans quelques pixels ; l'échelle logarithmique suit l'oreille |
+| Vu-mètre par piste | reportée : le plan demande le mix ; à ajouter si besoin |
+
+## Fichiers modifiés ou créés
+
+| Fichier | Rôle |
+|---|---|
+| `src/app/shared/models/audio-levels.model.ts` | niveaux en dBFS, sources de niveaux et de spectre |
+| `src/app/shared/utils/audio-levels.ts` | dBFS, RMS, crête, inertie, trait de crête, saturation |
+| `src/app/shared/utils/spectrum-bands.ts` | regroupement des bins FFT en bandes logarithmiques |
+| `src/app/shared/utils/animation-loop.ts` | boucle `requestAnimationFrame`, taille du canvas |
+| `src/app/shared/audio/stereo-analyser.ts` | splitter et analyseurs sur un point du graphe |
+| `src/app/shared/services/output-analysis.service.ts` | analyse du bus master |
+| `src/app/shared/services/playback-engine.service.ts` | bus master exposé (`output`) |
+| `src/app/components/vu-meter/*`, `components/spectrum/*` | dessin des vu-mètres et du spectre |
+| `src/app/components/studio-page/*` | intégration dans la barre de transport |
+| fichiers `*.spec.ts` | tests |
+
+## Ce que chaque membre sait expliquer sans l'agent
+
+- Comment un `AnalyserNode` permet d'afficher un vu-mètre (échantillons) ou un spectre (FFT).
+- Pourquoi un `ChannelSplitter` est nécessaire pour séparer gauche et droite.
+- La différence entre RMS et crête, et ce que veut dire 0 dBFS.
+- Pourquoi le spectre utilise une échelle logarithmique.
+- Pourquoi la boucle d'animation est arrêtée à la destruction du composant.

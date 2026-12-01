@@ -789,3 +789,105 @@ l'original est réactivé et audible.
   solos ; mémoriser les réglages en quittant le studio ; télécharger un stem ou le
   mix ; raccourcis clavier ; déplacer les bords A et B à la souris ; zoom sur la forme
   d'onde ; copier une chaîne d'effets.
+
+## Mission B3 — Vu-mètres et spectre de fréquences
+
+### Objectif
+
+Voir ce qu'on entend : le niveau gauche et droite du mix, avec un témoin de
+saturation, et la répartition du son entre graves et aigus, en temps réel.
+
+### Fonctionnalités réalisées
+
+- **Vu-mètre stéréo** dans la barre de transport, entre le temps et le volume général :
+  - une barre par canal (L en haut, R en bas), qui suit le niveau RMS en dBFS
+    (−60 à 0 dB), verte, puis orange à partir de −12 dB, puis rouge à partir de −3 dB ;
+  - un trait de crête, qui reste 1 s au plus fort récent puis redescend à 20 dB/s ;
+  - un témoin de saturation par canal, rouge pendant 1,5 s quand un échantillon
+    atteint 0 dBFS ;
+  - la barre monte tout de suite mais redescend à 30 dB/s, pour ne pas trembloter.
+- **Analyseur de spectre** à côté : 40 barres de 30 Hz à 16 kHz sur une échelle
+  logarithmique (graves à gauche), avec les repères 100, 1k et 10k.
+- Les deux montrent le **mix final**, après mute, solo, volumes, balance, effets et
+  volume général. Ils fonctionnent aussi à une autre vitesse ou tonalité (A5).
+
+### Choix techniques
+
+- **Graphe d'écoute** (`shared/audio/stereo-analyser.ts`) : une prise sur le bus
+  master, sans rien intercaler dans le chemin du son :
+
+  ```text
+  master ─┬─→ haut-parleurs (inchangé)
+          └─→ GainNode (2 canaux) ─┬─→ ChannelSplitter ─┬─ 0 → AnalyserNode gauche
+                                   │                    └─ 1 → AnalyserNode droite
+                                   └─→ AnalyserNode spectre
+  ```
+
+  Un `AnalyserNode` laisse passer le son sans le modifier et garde la dernière fenêtre
+  d'échantillons ; il n'a pas besoin d'être relié aux haut-parleurs. Le `GainNode`
+  d'entrée force deux canaux (`channelCountMode: 'explicit'`, `speakers`) : une source
+  mono, comme le micro de B4, s'affichera des deux côtés au lieu de laisser R vide.
+- **Vu-mètres** : `getFloatTimeDomainData` sur 2048 échantillons (≈ 46 ms), sans
+  lissage, puis RMS et crête convertis en dBFS (`20 × log10`). Les échantillons
+  flottants peuvent dépasser 1 : la saturation reste donc visible quand le volume
+  général dépasse 100 %.
+- **Spectre** : `getByteFrequencyData` sur une FFT de 4096 points (≈ 10,8 Hz par bin),
+  lissée à 0,75, plage −90 à −10 dB. Les 2048 bins sont regroupés en bandes
+  logarithmiques ; chaque bande garde son bin le plus fort. Dans les graves, une bande
+  plus étroite qu'un bin reprend le bin qui contient sa fréquence, pour ne pas laisser de trou.
+- **Seuil de saturation à 0 dBFS**, et non −0,1 : sur un morceau du commerce
+  masterisé très près de 0, le témoin restait allumé presque en permanence.
+- **Séparation des rôles**, comme le demande le plan :
+  - `PlaybackEngineService` expose seulement son bus master (`output`, un Signal en
+    lecture seule, nul avant la première lecture) ; il ne connaît pas la visualisation ;
+  - `OutputAnalysisService` branche un `StereoAnalyser` sur ce bus au premier
+    affichage, et le remplace si le moteur crée un nouveau bus ;
+  - les composants `app-vu-meter` et `app-spectrum` lisent une source
+    (`LevelSource`, `SpectrumSource`) à chaque image et dessinent sur un `<canvas>`.
+    Ils n'appellent jamais la Web Audio API : B4 pourra leur passer l'analyseur de
+    l'entrée live.
+- **Animation** : `requestAnimationFrame` (`shared/utils/animation-loop.ts`), démarrée
+  après le premier rendu et arrêtée dans `DestroyRef.onDestroy`. Le navigateur la
+  suspend quand l'onglet est caché. Le canvas n'est redimensionné que si sa taille
+  affichée change, en tenant compte de la densité de l'écran.
+- **Accessibilité** : vu-mètre et spectre ont `role="img"` et un nom accessible qui
+  explique la lecture ; leur contenu n'est pas annoncé en continu, ce qui saturerait
+  un lecteur d'écran.
+
+### Tests et vérifications
+
+- Nouveaux tests (+43) :
+  - `audio-levels.spec.ts` (13) : conversion en dBFS, RMS et crête (sinusoïde pleine
+    échelle : crête 0 dB, RMS −3 dB), place sur le vu-mètre, seuil de saturation,
+    inertie de la barre, pause et chute du trait de crête ;
+  - `spectrum-bands.spec.ts` (7) : un son de 1 kHz allume une seule bande, la bonne ;
+    graves à gauche, aigus à droite ; aucune bande grave vide ; Nyquist ; cas limites ;
+  - `stereo-analyser.spec.ts` (7) : branchement gauche → sortie 0, droite → sortie 1,
+    mix → spectre ; entrée forcée en stéréo ; réglages des analyseurs ; la source n'est
+    pas interceptée ; changement de source et nettoyage ; lecture des niveaux et du spectre ;
+  - `output-analysis.service.spec.ts` (4) : repos sans bus master, branchement dès
+    qu'il existe, un seul analyseur par bus, changement de bus ;
+  - `vu-meter.spec.ts` (6) et `spectrum.spec.ts` (5) : nom accessible, boucle
+    d'animation arrêtée à la destruction, montée et retombée de la barre, trait de
+    crête, témoin allumé puis éteint, barres proportionnelles, repères ;
+  - `playback-engine.service.spec.ts` (+1) : bus master exposé après la première lecture.
+- `npm test` : 268 tests passent dans 30 fichiers. `npm run build` passe.
+- Navigateur, sur « Take It To The Limit » :
+  - lecture : spectre et vu-mètres animés, aucune erreur dans la console ; niveaux lus
+    entre −15 et −11 dB RMS, crêtes vers −1 à −6 dB ;
+  - témoin de saturation allumé à gauche vers 0:02 : le fichier MP3 lui-même contient
+    176 échantillons à pleine échelle à gauche (le premier à 1,53 s) et 205 à droite ;
+  - mute de la piste : les deux vu-mètres retombent à −60 dB et le spectre à 0 ; retour
+    du son au démute ;
+  - 1440 × 900 : tout le transport tient sur une ligne ; 375 × 812 : le spectre et les
+    vu-mètres passent sous le temps, sans défilement horizontal.
+
+### Limites
+
+- Vu-mètres et spectre montrent le mix, pas une piste à la fois.
+- Le RMS sur 46 ms n'est pas un vrai vu-mètre normalisé (VU ou LUFS) : il sert à voir
+  le niveau, pas à mesurer une sonie.
+- Le témoin de saturation ne voit que les échantillons : un dépassement entre deux
+  échantillons (*true peak*) n'est pas détecté.
+- Le fond animé du plan (spectre ou WebGL derrière le studio) n'est pas fait : il reste
+  le bonus butterchurn.

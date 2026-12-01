@@ -1,0 +1,9 @@
+:host {
+  display: block;
+}
+
+canvas {
+  display: block;
+  width: var(--spectrum-width, 180px);
+  height: var(--spectrum-height, 38px);
+}
