@@ -598,6 +598,15 @@ export class PlaybackEngineService {
   }
 
   /**
+   * Position de lecture à cet instant précis, calculée sur l'horloge audio.
+   * `position()` n'est mise à jour que toutes les 50 ms : l'enregistrement (B5) a
+   * besoin de mieux pour caler une prise sur le morceau.
+   */
+  positionNow(): number {
+    return this.isPlaying() ? this.elapsed() : this.position();
+  }
+
+  /**
    * Bus master, créé s'il n'existe pas encore. L'écoute de l'entrée live (B4) s'y
    * branche : elle passe ainsi par le volume général et apparaît sur les vu-mètres
    * de sortie, même avant la première lecture.

@@ -1030,3 +1030,113 @@ Le studio est maintenant une colonne flexible où seule la liste des pistes s'é
   petit retard ; une carte son avec écoute directe matérielle fait mieux.
 - L'entrée est traitée en mono : pas d'entrée stéréo (clavier, deux micros).
 - La chaîne d'entrée est remise à zéro en quittant le studio, comme celles des pistes.
+
+## Mission B5 — Enregistrement des prises
+
+### Objectif
+
+S'enregistrer en jouant par-dessus le morceau, retrouver la prise comme une piste du
+studio, calée sur le morceau, puis la garder dans la bibliothèque.
+
+### Fonctionnalités réalisées
+
+- Dans la zone « Entrée live », une fois l'entrée active :
+  - bouton **● REC** : lance la lecture si elle est arrêtée, puis enregistre ; il devient
+    **■ Arrêter**, avec la durée de la prise ;
+  - choix **Avec effets** (le son entendu, effets d'entrée « imprimés ») ou **Son brut**
+    (l'instrument après le gain, sans les effets d'entrée), comme le prévoit le cahier
+    des charges ;
+  - **Pause** ou **Stop** du transport terminent aussi la prise ; couper l'entrée aussi,
+    en gardant ce qui a été enregistré.
+- La prise devient une **piste « Prise n »** du studio : forme d'onde, mute, solo,
+  volume, balance et effets comme les autres pistes. Elle est **calée sur le morceau** :
+  elle commence là où l'enregistrement a commencé.
+- Liste **Prises** : durée et source de chaque prise, bouton **⤓ Bibliothèque** (envoi
+  avec progression, puis « ✓ Dans la bibliothèque ») et **✕** pour retirer la prise.
+- Un avertissement prévient quand la prise ne pourra pas être calée : vitesse
+  différente de 100 %, ou boucle active.
+
+### Choix techniques
+
+- **Graphe** : la sortie choisie de l'entrée live est branchée, en plus de l'écoute,
+  sur un `MediaStreamAudioDestinationNode`, dont le flux est enregistré par
+  `MediaRecorder`.
+
+  ```text
+  Entrée live ─┬─ avec effets (fin de chaîne, LiveInputService.output) ─┐
+               └─ son brut (après le gain, LiveInputService.dryOutput) ─┴─→ MediaStreamDestination → MediaRecorder
+  ```
+
+- **Format** : le premier que le navigateur sait enregistrer parmi WebM/Opus (Chrome),
+  Ogg/Opus (Firefox) et MP4 (Safari), à 160 kbit/s : environ 1,2 Mo par minute, contre
+  10 Mo pour un WAV stéréo. La limite de 25 Mo du backend laisse donc une vingtaine de
+  minutes. `MediaRecorder` remet le fichier par morceaux de 250 ms.
+- **Calage sur le morceau** : toutes les pistes du studio commencent à 0. La prise est
+  donc décodée (`decodeAudioData`), puis précédée d'autant de silence que la position
+  de départ (`placeTake`).
+  - La position de départ est lue sur l'horloge audio au moment du départ
+    (`PlaybackEngineService.positionNow()`, ajouté) : `position()` n'est mise à jour
+    que toutes les 50 ms, ce qui décalerait la prise d'autant.
+  - **Compensation de latence** : on entend le morceau en retard (latence de sortie),
+    donc on joue en retard. La prise est avancée de la latence annoncée par le
+    navigateur (`baseLatency + outputLatency`, 50 ms ici). Si cette avance dépasse la
+    position de départ, le début de la prise est coupé.
+- **Envoi à la bibliothèque** : l'upload existant (`TrackService.upload`, avec sa
+  progression) reçoit la prise compressée telle que `MediaRecorder` l'a produite.
+  - Type simplifié (`audio/webm` au lieu de `audio/webm;codecs=opus`) : c'est le type
+    que le backend compare à sa liste et enregistre.
+  - Titre lisible (« Morceau — Prise 1 », sans l'extension du morceau d'origine).
+  - **Nom de fichier en ASCII** : premier essai, le nom « … — Prise 1.webm » est arrivé
+    en « â Prise 1.webm » dans la bibliothèque. Multer lit les noms de fichier d'un envoi
+    multipart en Latin-1 ; le titre, envoyé comme champ, n'a pas ce problème.
+  - Une prise déjà envoyée n'est pas renvoyée (pas de doublon) ; après un échec, on
+    peut réessayer.
+- **Backend** : `audio/webm` était déjà accepté (ajouté avec GridFS) et
+  `API_CONTRACT.md` cite déjà le WebM. Il manquait le test prévu par le plan :
+  `backend/test/upload-webm.test.js`, sans MongoDB (GridFS et `Track.create`
+  simulés). Le test a montré que Multer ramène lui-même `audio/webm;codecs=opus` à
+  `audio/webm`. Le contrat HTTP ne change pas.
+- **Nettoyage** : la destination d'enregistrement est débranchée et son flux arrêté à
+  la fin de chaque prise. Quitter le studio jette la prise en cours (elle n'est pas
+  décodée) et oublie les prises non envoyées.
+
+### Tests et vérifications
+
+- Frontend, nouveaux tests (+34) :
+  - `take-audio.spec.ts` (8) : choix du format, type simplifié et extension, titre sans
+    extension, nom ASCII, calage avec silence, latence plus grande que le départ, tampon
+    jamais vide, latence additionnée ;
+  - `recording.service.spec.ts` (17) : sans entrée, sans `MediaRecorder`, branchement
+    avec effets et son brut, lecture lancée ou non, prise calée (9,95 s de silence pour
+    un départ à 10 s et 50 ms de latence), destination libérée, numérotation, arrêt par
+    le transport ou par la coupure de l'entrée, prise vide, sortie du studio, retrait,
+    envoi (type, nom, titre, progression, pas de doublon), échec puis nouvel essai,
+    limite de 25 Mo ;
+  - `live-input-panel.spec.ts` (+6), `playback-engine.service.spec.ts` (+1,
+    `positionNow`), `live-input.service.spec.ts` (+1, `dryOutput`), `studio-page.spec.ts`
+    (+1 et un test complété).
+- Backend : `upload-webm.test.js` (3) : WebM accepté et stocké avec son type, fichier
+  texte refusé, type avec `codecs` ramené à `audio/webm`.
+- `npm test` : 356 tests frontend dans 37 fichiers ; 14 tests backend. `npm run build` passe.
+- Navigateur, avec l'entrée simulée (sinusoïde de 330 Hz, le panneau navigateur de
+  l'outil bloquant le micro) :
+  - prise de 3 s lancée à 10 s : « Prise 1 », 3,06 s, calée à 9,95 s ; premier son
+    de la piste à 9,957 s ; WebM/Opus, 62 Ko ;
+  - envoi à la bibliothèque : `[multer] Type accepté : audio/webm`, `201` ; la prise
+    apparaît dans « Mes pistes » et se lit (3,0 s, sans erreur) ; le nom de fichier mal
+    encodé a conduit à la correction ASCII ci-dessus. La piste d'essai a ensuite été
+    supprimée de la bibliothèque ;
+  - 1440 × 900 : la zone d'entrée avec une prise tient sans défilement de la page.
+
+### Limites
+
+- **Pas encore essayé avec un vrai micro ni une guitare** : à faire par le binôme dans
+  Chrome, au casque. Le calage, en particulier, dépend de la latence réelle de la carte son.
+- La latence d'entrée (carte son → navigateur) n'est pas connue de la Web Audio API :
+  seule la latence de sortie est compensée. Il peut rester un petit décalage, à corriger
+  plus tard par un réglage manuel ou une mesure aller-retour.
+- Prise enregistrée à une autre vitesse que 100 %, ou à travers une boucle : elle est
+  gardée telle quelle et ne tombe pas en place à la relecture (un avertissement le dit).
+- L'arrivée d'une prise pendant la lecture relance toutes les pistes à la même position :
+  on peut entendre une courte reprise.
+- Les prises non envoyées sont perdues en quittant le studio.

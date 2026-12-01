@@ -82,11 +82,87 @@
       <p class="warning" role="status">Mets un casque : sans casque, le haut-parleur repart dans le micro (larsen).</p>
     }
     @if (live.latencyMs(); as latency) {
-      <p class="latency">Latence de sortie ≈ {{ latency }} ms</p>
+      <p class="latency">Latence de sortie ≈ {{ latency }} ms (compensée sur les prises)</p>
+    }
+
+    <!-- Enregistrement (B5). -->
+    <div class="row record" role="group" aria-label="Enregistrement">
+      <button
+        type="button"
+        class="rec"
+        [class.on]="recording.isRecording()"
+        [attr.aria-pressed]="recording.isRecording()"
+        [disabled]="recording.status() === 'processing'"
+        (click)="toggleRecording()"
+        [title]="recording.isRecording() ? 'Arrêter la prise' : 'Enregistrer par-dessus le morceau (la lecture démarre)'"
+      >
+        {{ recording.isRecording() ? '■ Arrêter' : '● REC' }}
+      </button>
+      <label class="source">
+        <span class="visually-hidden">Son enregistré</span>
+        <select
+          (change)="setSource($any($event.target).value)"
+          [disabled]="recording.status() !== 'idle'"
+          title="Avec effets : le son entendu est enregistré tel quel. Son brut : sans les effets d’entrée."
+        >
+          <option value="wet" [selected]="recording.source() === 'wet'">Avec effets</option>
+          <option value="dry" [selected]="recording.source() === 'dry'">Son brut</option>
+        </select>
+      </label>
+      @if (recording.isRecording()) {
+        <span class="rec-time" role="timer" aria-live="off">● {{ formatDuration(recording.elapsed()) }}</span>
+      } @else if (recording.status() === 'processing') {
+        <span class="rec-time" role="status">Traitement de la prise…</span>
+      }
+    </div>
+    @if (placementWarning()) {
+      <p class="warning">{{ placementWarning() }}</p>
     }
   }
 
   @if (live.error()) {
     <p class="error" role="alert">{{ live.error() }}</p>
+  }
+  @if (recording.error()) {
+    <p class="error" role="alert">{{ recording.error() }}</p>
+  }
+
+  <!-- Prises : elles restent listées même si l'entrée est coupée. -->
+  @if (recording.takes().length > 0) {
+    <div class="takes">
+      <h3>Prises</h3>
+      <ul>
+        @for (take of recording.takes(); track take.id) {
+          <li class="take">
+            <span class="take-name">
+              {{ take.name }}
+              <small>{{ formatDuration(take.duration) }} · {{ take.source === 'wet' ? 'avec effets' : 'son brut' }}</small>
+            </span>
+            <button
+              type="button"
+              class="save"
+              [class.saved]="take.save === 'saved'"
+              [disabled]="take.save === 'saving' || take.save === 'saved'"
+              (click)="saveTake(take)"
+              [attr.aria-label]="'Enregistrer ' + take.name + ' dans la bibliothèque'"
+            >
+              {{ saveLabel(take) }}
+            </button>
+            <button
+              type="button"
+              class="remove"
+              (click)="recording.removeTake(take.id)"
+              [attr.aria-label]="'Retirer ' + take.name + ' du studio'"
+              title="Retirer la prise du studio"
+            >
+              ✕
+            </button>
+            @if (take.error) {
+              <span class="error" role="alert">{{ take.error }}</span>
+            }
+          </li>
+        }
+      </ul>
+    </div>
   }
 </section>

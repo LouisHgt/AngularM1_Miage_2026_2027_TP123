@@ -343,6 +343,12 @@ app-effects-panel {
     flex: 0 1 auto;
   }
 
+  /* Zone d'entrée : avec plusieurs prises, elle défile au lieu d'écraser les pistes. */
+  .live-dock {
+    max-height: 46vh;
+    overflow: auto;
+  }
+
   .fx-dock {
     max-height: 46vh;
     overflow: auto;

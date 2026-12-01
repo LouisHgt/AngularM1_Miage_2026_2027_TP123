@@ -237,7 +237,16 @@ describe('LiveInputService', () => {
     expect(source.disconnect).toHaveBeenCalled();
     expect(service.status()).toBe('off');
     expect(service.output()).toBeNull();
+    expect(service.dryOutput()).toBeNull();
     expect(service.readLevels()).toBe(SILENT_LEVELS);
+  });
+
+  it('expose le son brut (après le gain, avant les effets) pour l’enregistrement (B5)', async () => {
+    expect(service.dryOutput()).toBeNull();
+    await service.start();
+    const gain = nodesOf('source')[0].connections[0];
+    expect(service.dryOutput()).toBe(gain);
+    expect(service.output()).not.toBe(gain);
   });
 
   it('couper pendant la demande d’autorisation libère le flux arrivé en retard', async () => {
