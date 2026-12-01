@@ -268,10 +268,12 @@ le message d'origine.
 Les modes Rapide et Qualité sont implémentés et ont été vérifiés dans le navigateur par
 le binôme. Les stems du mode Rapide ont été validés à l'écoute sur un morceau long.
 
+Vérifié ensuite à la main par le binôme : le message CSP `eval` en fenêtre privée sans
+extensions est non bloquant ; le brouillon se recharge, se supprime, et la limite de 3
+brouillons est respectée.
+
 Il reste à réaliser :
 
-- confirmer en fenêtre privée sans extensions que le message CSP `eval` est non bloquant ;
-- vérifier à la main le brouillon : rechargement, suppression, limite de 3 brouillons ;
 - ajouter les captures d'écran de preuve.
 
 Limites :
@@ -282,6 +284,12 @@ Limites :
 - le mode Qualité est lent et gourmand en mémoire ;
 - le rééchantillonnage est linéaire, sans filtre anti-repliement ;
 - le brouillon est local à un navigateur ;
+- **un morceau long dépasse la taille d'un brouillon** : pour un morceau de 5 min, le
+  brouillon fait 214 Mo, alors qu'IndexedDB accepte au plus 133 Mo par valeur dans le
+  navigateur de l'essai (Chromium). Il n'est donc pas enregistré : les stems restent
+  utilisables pendant la séance, mais sont perdus à la réouverture du morceau, et un
+  message l'explique dans la barre d'état. Correction possible, laissée de côté pour
+  l'instant : découper le brouillon en plusieurs valeurs, ou le compresser ;
 - l'écoute porte sur une seule piste à la fois.
 
 Au dernier passage : frontend, 75 tests réussis dans 13 fichiers en une seule commande
@@ -1023,8 +1031,9 @@ Le studio est maintenant une colonne flexible où seule la liste des pistes s'é
 
 ### Limites
 
-- Essayé avec un vrai micro ; reste à essayer avec une guitare sur une carte son, et le
-  débranchement de la carte son pendant l'utilisation.
+- Essayé par le binôme dans Chrome avec un vrai micro, puis avec une guitare sur une
+  carte son, y compris le débranchement de la carte son pendant l'utilisation : tout
+  fonctionne.
 - La latence d'entrée (carte son → navigateur) n'est pas mesurable par la Web Audio API :
   seule la latence de sortie est affichée. Le monitoring logiciel ajoute toujours un
   petit retard ; une carte son avec écoute directe matérielle fait mieux.
@@ -1130,8 +1139,9 @@ studio, calée sur le morceau, puis la garder dans la bibliothèque.
 
 ### Limites
 
-- **Pas encore essayé avec un vrai micro ni une guitare** : à faire par le binôme dans
-  Chrome, au casque. Le calage, en particulier, dépend de la latence réelle de la carte son.
+- Essayé par le binôme dans Chrome, au casque, avec un vrai micro puis une guitare : la
+  prise tombe en place sur le morceau et s'envoie à la bibliothèque. Le calage dépend
+  toutefois de la latence réelle de la carte son (voir ci-dessous).
 - La latence d'entrée (carte son → navigateur) n'est pas connue de la Web Audio API :
   seule la latence de sortie est compensée. Il peut rester un petit décalage, à corriger
   plus tard par un réglage manuel ou une mesure aller-retour.
@@ -1336,8 +1346,8 @@ demande de Rémi, il est devenu le **fond de tout le studio** :
   d'état). `npm test` : 395 tests frontend dans 43 fichiers ; `npm run build` passe.
 - Navigateur, en 1024 × 768 et 1440 × 900 pendant la lecture : visuel derrière tout le
   studio, panneaux et formes d'onde lisibles, console vide. Le navigateur intégré de
-  l'outil refuse le plein écran (« Permissions check failed ») : il reste à l'essayer
-  dans Chrome.
+  l'outil refuse le plein écran (« Permissions check failed ») ; essayé ensuite par le
+  binôme dans Chrome : il fonctionne.
 
 ### Limites
 
@@ -1347,5 +1357,6 @@ demande de Rémi, il est devenu le **fond de tout le studio** :
   le brouillon de stems ne peut pas être enregistré. Il fait 214 Mo, alors qu'IndexedDB
   accepte au plus 133 Mo par valeur dans ce navigateur. Les stems restent utilisables
   dans le studio, et le message s'affiche dans la barre d'état.
-- Le studio a été refait sur l'interface de Louis (A1 à A5). Il doit relire la refonte
-  et la vérifier sur sa machine.
+- Le studio a été refait sur l'interface de Louis (A1 à A5). Essais sur la machine de
+  Louis et sur l'écran de démo : tout fonctionne. Il reste la relecture du code par
+  Louis (PR #5).
