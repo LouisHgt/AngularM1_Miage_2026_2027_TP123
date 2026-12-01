@@ -1,0 +1,9 @@
+<div
+  class="vu-meter"
+  role="img"
+  [attr.aria-label]="'Vu-mètre stéréo, ' + label() + ' : gauche en haut, droite en bas'"
+  title="Niveau gauche (L) et droite (R). Le carré devient rouge si le son sature."
+>
+  <span class="sides" aria-hidden="true"><span>L</span><span>R</span></span>
+  <canvas #canvas></canvas>
+</div>

@@ -1,0 +1,72 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.waveform {
+  position: relative;
+  height: var(--waveform-height, 64px);
+  border-radius: var(--radius-sm);
+  background: var(--lane-bg, #12151a);
+  cursor: pointer;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.waveform:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: var(--track-color, var(--accent));
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgb(255 255 255 / 60%);
+  pointer-events: none;
+}
+
+.loop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid rgb(251 191 36 / 45%);
+  border-right: 1px solid rgb(251 191 36 / 45%);
+  background: rgb(251 191 36 / 7%);
+  pointer-events: none;
+}
+
+.loop.active {
+  border-color: var(--amber);
+  background: rgb(251 191 36 / 18%);
+}
+
+.marker {
+  position: absolute;
+  top: 0;
+  padding: 0 0.2rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--amber-ink);
+  background: var(--amber);
+}
+
+.marker.start {
+  left: 0;
+}
+
+.marker.end {
+  right: 0;
+}

@@ -1,16 +1,21 @@
-<header>
-  <div>
-    <b>Guitar Practice Cloud</b>
-    <small>Le cloud qui manque à votre ampli</small>
-  </div>
+<header class="appbar">
+  <a class="brand" routerLink="/tracks" aria-label="WebJam Studio, retour à la bibliothèque">
+    <span class="logo" aria-hidden="true">
+      <span></span><span></span><span></span><span></span>
+    </span>
+    <span class="brand-text">
+      <b>WebJam Studio</b>
+      <small>Le cloud qui manque à votre ampli</small>
+    </span>
+  </a>
   <nav aria-label="Navigation principale">
     @if (auth.isAuthenticated()) {
-      <a routerLink="/tracks">Backing tracks</a>
-      <a routerLink="/profile">{{ auth.currentUser()?.name ?? 'Profil' }}</a>
+      <a routerLink="/tracks" routerLinkActive="active" ariaCurrentWhenActive="page">Bibliothèque</a>
+      <a routerLink="/profile" routerLinkActive="active" ariaCurrentWhenActive="page">{{ auth.currentUser()?.name ?? 'Profil' }}</a>
       <button type="button" class="link-button" (click)="logout()">Déconnexion</button>
     } @else {
-      <a routerLink="/login">Connexion</a>
-      <a routerLink="/register">Inscription</a>
+      <a routerLink="/login" routerLinkActive="active" ariaCurrentWhenActive="page">Connexion</a>
+      <a routerLink="/register" routerLinkActive="active" ariaCurrentWhenActive="page">Inscription</a>
     }
   </nav>
 </header>

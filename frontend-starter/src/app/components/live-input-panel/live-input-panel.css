@@ -1,0 +1,290 @@
+:host {
+  display: block;
+}
+
+.live {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.live-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+h2 {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.05rem 0.45rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+  font-size: 0.82rem;
+}
+
+.hint,
+.chain,
+.latency {
+  color: var(--text-3);
+}
+
+.latency {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.warning {
+  padding: 0.3rem 0.5rem;
+  color: var(--warn-text);
+  background: var(--amber-soft);
+  border-radius: var(--radius);
+}
+
+.error {
+  color: var(--error-text);
+}
+
+.notice {
+  padding: 0.3rem 0.5rem;
+  color: var(--info-text);
+  background: rgb(96 165 250 / 12%);
+  border-radius: var(--radius);
+}
+
+.calibration {
+  margin-top: 0.35rem;
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
+/* Placement d'une prise : ◀ décalage ▶. */
+.nudge {
+  display: inline-flex;
+  align-items: center;
+}
+
+.take .nudge button {
+  padding: 0.28rem 0.4rem;
+  border-radius: 0;
+}
+
+.take .nudge button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.take .nudge button:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.take .nudge .nudge-value {
+  min-width: 4.2rem;
+  margin: 0 -1px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.take .nudge .nudge-value:disabled {
+  cursor: default;
+  opacity: 1;
+  color: var(--text-3);
+}
+
+.start {
+  justify-self: start;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.6rem;
+}
+
+.device {
+  flex: 1 1 9rem;
+  min-width: 0;
+  margin: 0;
+}
+
+select {
+  width: 100%;
+  padding: 0.38rem 1.6rem 0.38rem 0.5rem;
+  font-size: 0.82rem;
+}
+
+app-vu-meter {
+  --meter-height: 26px;
+  --vu-width: 100px;
+}
+
+.controls {
+  --knob-caption: inline;
+}
+
+.controls button {
+  padding: 0.35rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+.toggle {
+  font-weight: 700;
+}
+
+.toggle.monitor[aria-pressed='true'] {
+  color: var(--amber-ink);
+  background: var(--amber);
+  border-color: var(--amber);
+}
+
+.toggle.fx[aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.stop {
+  margin-left: auto;
+  color: var(--error-text);
+  background: transparent;
+  border-color: rgb(252 165 165 / 35%);
+}
+
+/* --- Enregistrement (B5) --- */
+
+.record {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.rec {
+  padding: 0.42rem 0.85rem;
+  color: var(--rec);
+  background: var(--rec-soft);
+  border-color: rgb(244 63 94 / 55%);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.rec:hover:not(:disabled) {
+  color: #fecdd3;
+  background: rgb(244 63 94 / 26%);
+  border-color: var(--rec);
+}
+
+.rec.on {
+  color: var(--rec-ink);
+  background: var(--rec);
+  border-color: var(--rec);
+  animation: rec-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes rec-pulse {
+  50% {
+    box-shadow: 0 0 0 4px rgb(244 63 94 / 25%);
+  }
+}
+
+.source {
+  flex: 0 1 9rem;
+  margin: 0;
+}
+
+.rec-time {
+  color: var(--rec);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.takes h3 {
+  margin: 0.2rem 0 0.35rem;
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.takes ul {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.take {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  padding: 0.35rem 0.5rem;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: inset 3px 0 0 var(--track-take);
+  font-size: 0.82rem;
+}
+
+.take-name {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.take-name small {
+  display: block;
+  color: var(--text-3);
+}
+
+.take button {
+  padding: 0.28rem 0.55rem;
+  font-size: 0.76rem;
+}
+
+.take .save.saved {
+  color: var(--success-text);
+  background: var(--accent-soft);
+  border-color: transparent;
+  opacity: 1;
+}
+
+.take .remove {
+  color: var(--text-2);
+  background: transparent;
+}
+
+.take .error {
+  flex-basis: 100%;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec.on {
+    animation: none;
+  }
+}

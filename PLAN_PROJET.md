@@ -63,8 +63,8 @@ On garde une interface accessible : chaque bouton rotatif est un vrai contrôle 
 | Graphe de lecture | `AudioBufferSourceNode → EQ → effets → Gain → StereoPanner → Analyser → master` | ordre imposé par le cahier des charges, EQ toujours en premier |
 | Graphe d'entrée | `MediaStreamSource → EQ → distorsion (WaveShaper) → delay`, puis d'un côté le monitoring et de l'autre `MediaRecorder` | cahier des charges |
 | Format d'un effet | `interface AudioEffect { input; output; params; dispose() }` | les effets sont interchangeables et testables séparément |
-| Séparation IA | `demucs-web` et `onnxruntime-web` dans un **Web Worker** | l'inférence prend plusieurs secondes et ne doit pas figer l'interface |
-| Cache | IndexedDB pour le modèle (téléchargé une seule fois depuis le CDN) et pour les stems calculés, rangés par identifiant de piste | on évite de retélécharger le modèle et de recalculer la séparation |
+| Séparation IA | `onnxruntime-web` dans un **Web Worker**, avec les modèles Spleeter (mode Rapide) et Demucs (mode Qualité) | l'inférence peut durer plusieurs minutes et ne doit pas figer l'interface |
+| Cache | IndexedDB pour les modèles (téléchargés une fois depuis la release GitHub, via le proxy `/api/models/:name` du backend) et pour les stems calculés, rangés par identifiant de piste (3 brouillons au maximum) | on évite de retélécharger le modèle et de recalculer la séparation |
 | Vitesse et tonalité | `signalsmith-stretch` (AudioWorklet) | `playbackRate` seul change aussi la hauteur |
 | Visualisation | `AnalyserNode` dessiné dans un `<canvas>` avec `requestAnimationFrame` | vu-mètres et spectre en temps réel |
 | Sauvegarde des prises | upload via `TrackService.upload()` existant, au format `audio/webm` (Opus) | un WAV de 3 minutes dépasse la limite de 25 Mo du backend |

@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpEventType, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { of } from 'rxjs';
 import { Track } from '../../shared/models/track.model';
@@ -136,5 +136,14 @@ describe('TracksPageComponent', () => {
 
     expect(component.fileError()).toContain('Format non accepté');
     http.expectNone('/api/tracks');
+  });
+
+  it('« Ouvrir dans le studio » transmet le titre du morceau au studio', () => {
+    http.expectOne(LIST_URL).flush(PAGE);
+    fixture.detectChanges();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const link = (fixture.nativeElement as HTMLElement).querySelector('a[href="/studio/abc"]') as HTMLAnchorElement;
+    link.click();
+    expect(navigate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ state: { title: 'Blues' } }));
   });
 });

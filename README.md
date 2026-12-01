@@ -46,6 +46,30 @@ npm start
 Ouvrir `http://localhost:4200`. Le compte de démonstration est
 `demo@example.com` / `Demo1234!`.
 
+## Séparation des pistes (studio)
+
+Depuis la bibliothèque, « Ouvrir dans le studio », puis « Lancer la séparation ». Le
+studio produit quatre pistes : voix, batterie, basse et autres. Le calcul se fait dans
+le navigateur.
+
+| Mode | Modèles | Premier téléchargement |
+|---|---|---|
+| Rapide | Spleeter, quatre modèles | environ 80 Mo |
+| Qualité | Demucs, un modèle | environ 316 Mo |
+
+- Le backend doit être lancé et avoir accès à Internet pour le premier téléchargement :
+  il relaie les modèles depuis la release GitHub. Ils sont ensuite gardés dans le
+  navigateur (IndexedDB).
+- Le mode Qualité est nettement plus lent et gourmand en mémoire (environ 1,4 Go au
+  chargement du modèle, mesuré en Node). Sur un ordinateur peu puissant, fermer les
+  applications inutiles.
+- « Écouter » joue une piste à la fois, avec une barre de position (écoute provisoire).
+- Les stems sont enregistrés en brouillon et rechargés à la réouverture du studio du
+  même morceau. Le brouillon reste dans ce navigateur, sur cet ordinateur : environ
+  170 Mo pour 4 minutes de musique, 3 brouillons au maximum (le plus ancien est
+  remplacé). Le bouton « Supprimer le brouillon » l'efface.
+- Les détails techniques et les limites sont dans [REPORT.md](REPORT.md).
+
 ## Documents de travail
 
 - [SUJET_ETUDIANT_TP1.md](SUJET_ETUDIANT_TP1.md), [SUJET_ETUDIANT_TP2.md](SUJET_ETUDIANT_TP2.md) et [SUJET_ETUDIANT_TP3.md](SUJET_ETUDIANT_TP3.md) : missions des trois séances ;

@@ -1,25 +1,130 @@
-:host { display: block; }
+:host {
+  display: block;
+}
 
-.upload-progress { display: grid; gap: 0.3rem; margin-top: 0.8rem; }
+.upload-progress {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.8rem;
+}
 
-.track-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.upload-progress small {
+  color: var(--text-2);
+}
+
+.card > button {
+  margin-top: 0.4rem;
+}
+
+.track-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Une ligne par morceau, comme le navigateur de fichiers d'un studio. */
 .track-card {
-  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
-  padding: 0.8rem 1rem; border: 1px solid #e1ebe7; border-radius: 12px; background: #fbfdfc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 0.9rem;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: inset 3px 0 0 var(--track-original);
+  transition: border-color 0.12s;
 }
-.track-card.playing { border-color: #1d755e; box-shadow: inset 4px 0 0 #1d755e; }
-.track-meta { display: grid; gap: 0.15rem; min-width: 0; }
-.track-meta small { color: #61756f; overflow-wrap: anywhere; }
-.track-actions { display: flex; gap: 0.4rem; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
-.track-actions button, .button-link { padding: 0.5rem 0.8rem; font-size: 0.9rem; }
+
+.track-card:hover {
+  border-color: var(--line-strong);
+}
+
+.track-card.playing {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.track-meta {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.track-meta b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.track-meta small {
+  color: var(--text-3);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.track-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.track-actions button,
 .button-link {
-  display: inline-block; color: white; background: #276c57; border-radius: 8px; text-decoration: none;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.85rem;
 }
-button.danger { background: #b3261e; }
-.empty { color: #61756f; padding: 1rem 0; }
-.now-playing { margin: 0.8rem 0 0.4rem; }
+
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.button-link:hover {
+  color: var(--accent-ink);
+  background: #6ee7b7;
+}
+
+button.danger {
+  color: var(--error-text);
+  background: transparent;
+  border-color: rgb(252 165 165 / 35%);
+}
+
+button.danger:hover:not(:disabled) {
+  color: var(--danger-ink);
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.empty {
+  padding: 1.5rem 0;
+  color: var(--text-3);
+  text-align: center;
+}
+
+.now-playing {
+  margin: 0.9rem 0 0.3rem;
+  color: var(--text-2);
+}
 
 @media (max-width: 720px) {
-  .track-card { flex-direction: column; align-items: stretch; }
-  .track-actions { justify-content: flex-start; }
+  .track-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .track-actions {
+    justify-content: flex-start;
+  }
 }
