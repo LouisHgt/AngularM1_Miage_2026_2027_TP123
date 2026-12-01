@@ -1,5 +1,9 @@
 # Rapport TP4 — Studio audio
 
+Vidéo de démonstration (2 min) : <https://panfael.ovh/demo/>. Version rendue : tag
+`v1.0.1` sur `main`. Musique de la vidéo : « Saturday » de Josh Woodward
+(joshwoodward.com), licence Creative Commons BY.
+
 ## Étape 0 — Squelette commun
 
 ### Fonctionnalités réalisées
