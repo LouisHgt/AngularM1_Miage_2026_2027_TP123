@@ -1142,14 +1142,80 @@ studio, calée sur le morceau, puis la garder dans la bibliothèque.
 - Essayé par le binôme dans Chrome, au casque, avec un vrai micro puis une guitare : la
   prise tombe en place sur le morceau et s'envoie à la bibliothèque. Le calage dépend
   toutefois de la latence réelle de la carte son (voir ci-dessous).
-- La latence d'entrée (carte son → navigateur) n'est pas connue de la Web Audio API :
-  seule la latence de sortie est compensée. Il peut rester un petit décalage, à corriger
-  plus tard par un réglage manuel ou une mesure aller-retour.
-- Prise enregistrée à une autre vitesse que 100 %, ou à travers une boucle : elle est
-  gardée telle quelle et ne tombe pas en place à la relecture (un avertissement le dit).
-- L'arrivée d'une prise pendant la lecture relance toutes les pistes à la même position :
-  on peut entendre une courte reprise.
+- La latence d'entrée n'est connue que si le navigateur l'annonce (Chrome le fait) ; ce
+  qui reste (pilote de la carte son, etc.) se règle à la main, prise par prise (voir les
+  correctifs ci-dessous).
+- Prise enregistrée à travers une boucle : elle continue pendant que le morceau revient
+  en arrière, donc seul le premier passage tombe en place (un avertissement le dit).
+- Une prise enregistrée à 80 % reste calée tant que le morceau est joué à 80 % ; à une
+  autre vitesse, elle se décale progressivement (elle garde sa vitesse d'origine).
+- L'arrivée d'une prise, ou son décalage, pendant la lecture relance toutes les pistes à
+  la même position : on peut entendre une courte reprise.
 - Les prises non envoyées sont perdues en quittant le studio.
+
+### Correctifs (demandes de Rémi après essai)
+
+Deux problèmes relevés en s'enregistrant pour de vrai :
+
+1. **La prise arrivait un peu en retard** sur le morceau.
+2. **Une prise faite avec la vitesse ou la tonalité modifiées les subissait aussi** : à
+   la relecture, la guitare était ralentie ou transposée comme le morceau.
+
+Les deux venaient de la même façon de faire : la prise était collée dans une piste
+précédée de silence, puis jouée comme les autres pistes, donc par Signalsmith (A5) quand
+la vitesse ou la tonalité changeaient. Une prise est maintenant une **piste « libre »** :
+
+- `StudioTrack` gagne `startAt` (position du morceau où commence le son de la prise) et
+  `recordedRate` (vitesse du morceau pendant la prise). Le son reste tel qu'enregistré,
+  sans silence ajouté.
+- Le moteur (`PlaybackEngineService`) joue les prises par une `AudioBufferSourceNode` à
+  part, **sans Signalsmith** : ni la vitesse ni la tonalité du morceau ne s'y appliquent.
+  La source démarre quand le morceau atteint `startAt`, à n'importe quelle vitesse
+  (`takeSchedule` dans `shared/utils/track-timing.ts`). En boucle, la prise ne peut pas
+  boucler seule : chaque tour est programmé à l'avance (1,2 s), sur l'horloge audio, à
+  l'instant où la lecture revient à A, et s'arrête à B. Un changement de vitesse ou de
+  boucle pendant la lecture relance les sources à la même position.
+- **Latence d'entrée** : Chrome annonce la latence de la piste du micro
+  (`getSettings().latency`). Elle s'ajoute maintenant à la latence de sortie, et le
+  panneau affiche les deux. À une autre vitesse, le retard est converti en temps du
+  morceau (`latence × vitesse`).
+- **Décalage manuel** : chaque prise a des boutons ◀ / ▶ (10 ms plus tôt ou plus tard) et
+  affiche son décalage (clic pour le remettre à 0), borné à ±1 s. Le dernier décalage
+  réglé s'applique aux prises suivantes et est retenu d'une visite à l'autre : il
+  dépend de la carte son, pas de la prise.
+- La forme d'onde d'une prise est dessinée à sa position, sur la durée qu'elle occupe
+  sur le morceau (une prise de 10 s enregistrée à 50 % couvre 5 s du morceau).
+- L'avertissement sur la vitesse devient une information : la prise garde le son de
+  l'instrument, sans la vitesse ni la tonalité, et reste calée tant que le morceau est
+  joué à cette vitesse.
+
+Tests (+20) :
+
+- `track-timing` via le moteur, `playback-engine.service.spec.ts` (+9) : départ à la
+  position, reprise au milieu, prise commencée avant le morceau, durée du studio, pas de
+  Signalsmith pour une prise à 80 % et +2 demi-tons, reprise au milieu d'une prise
+  enregistrée à 80 %, tours de boucle programmés à l'avance, relance au changement de
+  vitesse, arrêt avec la pause ;
+- `take-audio.spec.ts` : position avec latence, conversion à une autre vitesse, départ
+  avant le morceau, conversion du décalage, latence d'entrée ;
+- `recording.service.spec.ts` (+5) : position et vitesse retenues, latence d'entrée,
+  décalage manuel et report sur la prise suivante, remise à 0, borne ;
+- `live-input-panel.spec.ts` (+3), `live-input.service.spec.ts` (latence d'entrée),
+  `studio-page.spec.ts` (+1, forme d'onde placée).
+- `npm test` : 425 tests frontend. `npm run build` passe. Au passage, un test lourd de
+  B1 (Spleeter, un bloc) a reçu le même délai de 30 s que son voisin : avec les 43
+  fichiers lancés en parallèle, il dépassait parfois les 5 s par défaut.
+
+Navigateur, avec l'entrée simulée (son de 330 Hz) :
+
+- prise enregistrée à 80 % : « à 80 % » dans la liste. Elle est placée à −0,042 s, soit
+  52 ms de latence (sortie 42 ms et entrée 10 ms, annoncée par Chrome) convertis à 80 %.
+- trois clics sur ▶ : décalage de +30 ms appliqué pendant la lecture, et annoncé pour les
+  prochaines prises.
+- morceau à 80 % et **+12 demi-tons**, original coupé : la fréquence dominante en sortie
+  est de 328 Hz, celle de la prise (transposée, elle serait à 660 Hz).
+- Le studio a ensuite été remis dans son état d'origine : prise retirée, vitesse,
+  tonalité et décalage remis à zéro.
 
 ## Bonus — Fond animé WebGL (butterchurn)
 

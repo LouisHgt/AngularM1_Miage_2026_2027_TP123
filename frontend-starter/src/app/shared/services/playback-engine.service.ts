@@ -7,6 +7,7 @@ import { trackPan, trackVolume } from '../models/mixer-state.model';
 import { StudioTrack } from '../models/studio-track.model';
 import { audibleTrackIds, sameIds } from '../utils/audible-tracks';
 import { LoopRegion, loopedPosition, sameLoop } from '../utils/loop-region';
+import { isFreeTrack, takeSchedule, trackEnd } from '../utils/track-timing';
 import { AudioContextService } from './audio-context.service';
 import { StudioStore } from './studio.store';
 
@@ -16,6 +17,12 @@ import { StudioStore } from './studio.store';
  */
 export const START_DELAY = 0.05;
 const POSITION_REFRESH_MS = 50;
+/**
+ * Avance avec laquelle les prises sont reprogrammées pour le tour de boucle
+ * suivant, en secondes. Elle couvre un minuteur ralenti (onglet en arrière-plan :
+ * une fois par seconde) ; le départ lui-même est programmé sur l'horloge audio.
+ */
+export const LOOP_LOOKAHEAD = 1.2;
 
 /** Réglages appliqués au canal d'une piste : `gain` vaut 0 si la piste est coupée. */
 export interface ChannelSettings {
@@ -78,6 +85,12 @@ function sameSettings(a: Map<string, ChannelSettings>, b: Map<string, ChannelSet
  * d'une `AudioBufferSourceNode`. `playbackRate` changerait aussi la hauteur ;
  * Signalsmith règle la vitesse et la hauteur séparément. Le canal de la piste
  * (effets, volume, balance) ne change pas.
+ *
+ * Prises (B5) : une prise est une piste « libre » (`startAt`). Elle est jouée
+ * telle qu'elle a été enregistrée, à sa vitesse et à sa hauteur d'origine, par
+ * une `AudioBufferSourceNode` qui démarre quand le morceau atteint sa position :
+ * la vitesse et la tonalité du morceau ne s'y appliquent pas. En boucle, elle est
+ * reprogrammée à l'avance pour chaque tour, sur l'horloge audio.
  */
 @Injectable({ providedIn: 'root' })
 export class PlaybackEngineService {
@@ -111,13 +124,19 @@ export class PlaybackEngineService {
   private activeLoop: LoopRegion | null = null;
   /** Dernière boucle demandée déjà prise en compte, pour ne réagir qu'à un vrai changement. */
   private handledLoop: LoopRegion | null = null;
+  /** Prises de la lecture en cours, avec leur canal. */
+  private playingTakes: { track: StudioTrack; channel: Channel }[] = [];
+  /** Sources des prises programmées, avec l'instant où elles s'arrêtent. */
+  private takeSources: { source: AudioBufferSourceNode; end: number }[] = [];
+  /** Tours de boucle déjà programmés pour les prises. */
+  private takeLoopPasses = 0;
 
   readonly isPlaying = computed(() => this.studio.mixer().isPlaying);
   /** Position de lecture en secondes. */
   readonly position = computed(() => this.studio.mixer().position);
   /** Durée de la piste la plus longue, en secondes. */
   readonly duration = computed(() =>
-    this.studio.tracks().reduce((longest, track) => Math.max(longest, track.buffer.duration || 0), 0),
+    this.studio.tracks().reduce((longest, track) => Math.max(longest, trackEnd(track)), 0),
   );
   readonly error = signal('');
   /**
@@ -276,8 +295,13 @@ export class PlaybackEngineService {
       const pitch = this.pitch();
       this.handledPitch = pitch;
       const loop = this.loopFor(offset);
-      const playable = tracks.filter((track) => offset < track.buffer.duration);
+      // Pistes synchronisées (original, stems) : elles suivent la vitesse et la tonalité.
+      const playable = tracks.filter((track) => !isFreeTrack(track) && offset < trackEnd(track));
       const channels = playable.map((track) => this.channelFor(context, master, track.id, settings.get(track.id)));
+      // Prises : jouées à leur vitesse d'origine (même déjà finies : une boucle peut les rejouer).
+      const takes = tracks
+        .filter(isFreeTrack)
+        .map((track) => ({ track, channel: this.channelFor(context, master, track.id, settings.get(track.id)) }));
       let when: number;
       if (usesStretch(pitch)) {
         const nodes = await this.prepareStretch(context, playable, channels);
@@ -316,6 +340,9 @@ export class PlaybackEngineService {
         });
         this.activeRate = 1;
       }
+      this.playingTakes = takes;
+      this.takeLoopPasses = 0;
+      this.scheduleTakes(offset, when, pitch.rate, loop ? when + (loop.end - offset) / pitch.rate : null);
       this.playingTracks = tracks;
       this.activeLoop = loop;
       this.startedAt = when;
@@ -327,6 +354,63 @@ export class PlaybackEngineService {
       this.studio.updateMixer({ isPlaying: false });
       this.error.set(error instanceof Error ? error.message : 'La lecture a échoué.');
     }
+  }
+
+  /**
+   * Programme les prises pour une lecture qui part de la position `from` à
+   * l'instant `at`, à la vitesse `rate` du morceau. `until` : fin du tour de
+   * boucle (les sources s'y arrêtent), ou null sans boucle.
+   */
+  private scheduleTakes(from: number, at: number, rate: number, until: number | null): void {
+    if (this.playingTakes.length === 0) {
+      return;
+    }
+    const context = this.audioContext.getOrCreate();
+    for (const { track, channel } of this.playingTakes) {
+      const plan = takeSchedule(track, from, at, rate);
+      if (!plan || (until !== null && plan.when >= until)) {
+        continue;
+      }
+      const source = context.createBufferSource();
+      source.buffer = track.buffer;
+      source.connect(channel.input);
+      source.start(plan.when, plan.offset);
+      if (until !== null) {
+        source.stop(until);
+      }
+      this.takeSources.push({ source, end: until ?? Number.POSITIVE_INFINITY });
+    }
+  }
+
+  /**
+   * En boucle, les prises ne peuvent pas boucler seules (elles ne suivent pas la
+   * position du morceau) : chaque tour est programmé à l'avance, au sample près,
+   * à l'instant où la lecture revient à A.
+   */
+  private scheduleNextLoopPasses(): void {
+    const loop = this.activeLoop;
+    if (!loop || this.playingTakes.length === 0) {
+      return;
+    }
+    const now = this.audioContext.getOrCreate().currentTime;
+    const rate = this.activeRate;
+    const period = (loop.end - loop.start) / rate;
+    const firstWrap = this.startedAt + (loop.end - this.startOffset) / rate;
+    for (;;) {
+      const at = firstWrap + this.takeLoopPasses * period;
+      if (at - now > LOOP_LOOKAHEAD) {
+        break;
+      }
+      this.takeLoopPasses++;
+      const end = at + period;
+      if (end <= now) {
+        continue; // Tour déjà passé (minuteur très en retard) : rien à jouer.
+      }
+      // Tour déjà commencé (minuteur en retard) : on rattrape à la bonne position.
+      const start = Math.max(at, now + START_DELAY);
+      this.scheduleTakes(loop.start + (start - at) * rate, start, rate, end);
+    }
+    this.takeSources = this.takeSources.filter((entry) => entry.end > now);
   }
 
   /** Lecteur Signalsmith de chaque piste, avec ses échantillons (créés une seule fois par piste). */
@@ -385,6 +469,11 @@ export class PlaybackEngineService {
       return;
     }
     const position = this.elapsed();
+    if (this.playingTakes.length > 0) {
+      // Les prises sont programmées pour l'ancienne vitesse : on relance tout à la même position.
+      void this.startAt(position);
+      return;
+    }
     const now = this.audioContext.getOrCreate().currentTime;
     if (usesStretch(pitch) && this.stretchNodes.length > 0 && now > this.startedAt) {
       // Déjà joué par Signalsmith : on change vitesse et tonalité en direct, sans couper.
@@ -401,6 +490,7 @@ export class PlaybackEngineService {
   }
 
   private tick(): void {
+    this.scheduleNextLoopPasses();
     const position = this.elapsed();
     if (!this.activeLoop && position >= this.duration()) {
       this.stop();
@@ -438,6 +528,11 @@ export class PlaybackEngineService {
     if (loop && position >= loop.end) {
       // La boucle vient d'être posée avant la tête de lecture : on va travailler ce passage.
       void this.startAt(loop.start);
+      return;
+    }
+    if (this.playingTakes.length > 0) {
+      // Les prises sont programmées pour l'ancienne boucle : on relance à la même position.
+      void this.startAt(position);
       return;
     }
     const now = this.audioContext.getOrCreate().currentTime;
@@ -652,6 +747,17 @@ export class PlaybackEngineService {
       void node.stop();
     }
     this.stretchNodes = [];
+    for (const { source } of this.takeSources) {
+      try {
+        source.stop();
+      } catch {
+        // Déjà arrêtée.
+      }
+      source.disconnect();
+    }
+    this.takeSources = [];
+    this.playingTakes = [];
+    this.takeLoopPasses = 0;
     this.playingTracks = [];
     this.activeLoop = null;
   }

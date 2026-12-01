@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { STRETCH_FACTORY } from '../audio/stretch';
 import { StudioTrack } from '../models/studio-track.model';
 import { AudioContextService } from './audio-context.service';
-import { PlaybackEngineService, START_DELAY } from './playback-engine.service';
+import { LOOP_LOOKAHEAD, PlaybackEngineService, START_DELAY } from './playback-engine.service';
 import { StudioStore } from './studio.store';
 
 function fakeSource() {
@@ -691,6 +691,102 @@ describe('PlaybackEngineService', () => {
       await flush();
       await engine.play();
       expect(engine.isPlaying()).toBe(true);
+    });
+  });
+  describe('prises (B5) : placées sur le morceau, jouées sans vitesse ni tonalité', () => {
+    const when = 10 + START_DELAY;
+    const take = (startAt: number, duration = 20, recordedRate = 1): StudioTrack => ({
+      id: 'prise',
+      name: 'Prise 1',
+      kind: 'recording',
+      buffer: { duration } as AudioBuffer,
+      startAt,
+      recordedRate,
+    });
+    /** Source de la prise : la dernière créée pour son tampon. */
+    const takeSources = () => context.sources.filter((source) => source.buffer?.duration === 20);
+
+    it('démarre la prise quand le morceau atteint sa position', async () => {
+      store.addTrack(take(30));
+      await engine.play();
+      expect(context.sources).toHaveLength(3);
+      expect(takeSources()[0].start).toHaveBeenCalledWith(when + 30, 0);
+      expect(context.sources[0].start).toHaveBeenCalledWith(when, 0);
+    });
+
+    it('reprend au bon moment de la prise si la lecture part au milieu', async () => {
+      store.addTrack(take(30));
+      await engine.seek(40);
+      await engine.play();
+      expect(takeSources()[0].start).toHaveBeenCalledWith(when, 10);
+    });
+
+    it('une prise qui commence avant le morceau (latence) est jouée à partir du bon endroit', async () => {
+      store.addTrack(take(-0.03));
+      await engine.play();
+      expect(takeSources()[0].start.mock.calls[0][1]).toBeCloseTo(0.03);
+    });
+
+    it('la durée du studio compte la fin des prises', () => {
+      store.addTrack(take(90));
+      expect(engine.duration()).toBe(110);
+    });
+
+    it('morceau ralenti ou transposé : la prise n’a pas de lecteur Signalsmith, elle garde son son', async () => {
+      store.addTrack(take(30, 20, 0.8));
+      store.setPlaybackRate(0.8);
+      store.setSemitones(2);
+      await engine.seek(20);
+      await engine.play();
+      expect(stretches).toHaveLength(2); // les deux stems seulement
+      const stretched = 10 + 0.12;
+      // Le morceau atteint 30 s dans (30 − 20) / 0,8 = 12,5 s ; la prise part de son début.
+      const [source] = takeSources();
+      expect(source.start.mock.calls[0][0]).toBeCloseTo(stretched + 12.5);
+      expect(source.start.mock.calls[0][1]).toBe(0);
+    });
+
+    it('au milieu d’une prise enregistrée à 80 %, reprend au moment qui correspond', async () => {
+      store.addTrack(take(30, 20, 0.8));
+      store.setPlaybackRate(0.8);
+      await engine.seek(38);
+      await engine.play();
+      // 8 s du morceau à 80 % = 10 s de la prise.
+      expect(takeSources()[0].start.mock.calls[0][1]).toBeCloseTo(10);
+    });
+
+    it('en boucle, la prise est reprogrammée à chaque tour, au moment où la lecture revient à A', async () => {
+      store.addTrack(take(22));
+      store.setLoop(20, 30, 200);
+      await engine.seek(20);
+      await engine.play();
+      const [first] = takeSources();
+      expect(first.start).toHaveBeenCalledWith(when + 2, 0);
+      expect(first.stop).toHaveBeenCalledWith(when + 10);
+
+      // Juste avant la fin du premier tour : le tour suivant est programmé à l'avance.
+      context.currentTime = when + 10 - LOOP_LOOKAHEAD / 2;
+      vi.advanceTimersByTime(50);
+      const second = takeSources()[1];
+      expect(second.start).toHaveBeenCalledWith(when + 12, 0);
+      expect(second.stop).toHaveBeenCalledWith(when + 20);
+    });
+
+    it('changer de vitesse pendant la lecture relance la prise au bon endroit', async () => {
+      store.addTrack(take(30));
+      await engine.play();
+      const before = takeSources().length;
+      store.setPlaybackRate(0.9);
+      TestBed.tick();
+      await vi.waitFor(() => expect(takeSources().length).toBeGreaterThan(before));
+      expect(takeSources()[0].stop).toHaveBeenCalled();
+    });
+
+    it('pause et stop arrêtent aussi la prise', async () => {
+      store.addTrack(take(30));
+      await engine.play();
+      engine.pause();
+      expect(takeSources()[0].stop).toHaveBeenCalled();
     });
   });
 });

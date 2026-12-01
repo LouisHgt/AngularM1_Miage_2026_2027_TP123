@@ -17,8 +17,12 @@ export interface Take {
   name: string;
   /** Durée de la prise seule, en secondes. */
   duration: number;
-  /** Position du morceau où la prise commence, latence déjà compensée. */
-  offset: number;
+  /** Position du morceau où la prise commence, latence déjà compensée (sans le décalage manuel). */
+  startAt: number;
+  /** Vitesse du morceau pendant l'enregistrement (1 = 100 %). */
+  recordedRate: number;
+  /** Décalage manuel, en millisecondes : négatif = plus tôt, positif = plus tard. */
+  nudgeMs: number;
   source: RecordingSource;
   /** Fichier produit par `MediaRecorder` (WebM/Opus dans Chrome). */
   blob: Blob;

@@ -232,6 +232,8 @@
                 [label]="track.name"
                 [position]="engine.position()"
                 [duration]="engine.duration()"
+                [start]="trackStart(track)"
+                [span]="trackSpan(track)"
                 [loop]="studio.mixer().loop"
                 [loopEnabled]="studio.mixer().loopEnabled"
                 (seek)="seekTo($event)"
