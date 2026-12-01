@@ -38,6 +38,10 @@ export class WaveformComponent {
   readonly position = input(0);
   /** Durée du morceau le plus long : toutes les pistes partagent la même échelle de temps. */
   readonly duration = input(0);
+  /** Début du son sur le morceau, en secondes (une prise placée en cours de morceau). */
+  readonly start = input(0);
+  /** Durée occupée sur le morceau, en secondes ; par défaut, celle du son. */
+  readonly span = input<number | null>(null);
   /** Région A–B à dessiner, et si elle est active. */
   readonly loop = input<LoopRegion | null>(null);
   readonly loopEnabled = input(false);
@@ -52,7 +56,13 @@ export class WaveformComponent {
   /** Part de la largeur occupée par cette piste si elle est plus courte que le morceau. */
   readonly widthRatio = computed(() => {
     const duration = this.duration();
-    return duration > 0 ? Math.min(1, (this.buffer().duration || 0) / duration) : 1;
+    const span = this.span() ?? (this.buffer().duration || 0);
+    return duration > 0 ? Math.min(1, span / duration) : 1;
+  });
+  /** Où commence le dessin, en part de la largeur (négatif si le son commence avant le morceau). */
+  readonly startRatio = computed(() => {
+    const duration = this.duration();
+    return duration > 0 ? this.start() / duration : 0;
   });
   readonly playheadPercent = computed(() => {
     const duration = this.duration();
@@ -84,7 +94,7 @@ export class WaveformComponent {
   );
 
   constructor() {
-    afterRenderEffect(() => this.draw(this.peaks(), this.widthRatio(), this.width()));
+    afterRenderEffect(() => this.draw(this.peaks(), this.widthRatio(), this.startRatio(), this.width()));
 
     // Redessine quand la largeur change (fenêtre redimensionnée, panneau ouvert…).
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -165,7 +175,7 @@ export class WaveformComponent {
     this.seek.emit(Math.min(this.duration(), Math.max(0, targets[event.key])));
   }
 
-  private draw(peaks: { min: number; max: number }[], widthRatio: number, _width: number): void {
+  private draw(peaks: { min: number; max: number }[], widthRatio: number, startRatio: number, _width: number): void {
     const canvas = this.canvas().nativeElement;
     const context = canvas.getContext('2d');
     if (!context) {
@@ -181,10 +191,11 @@ export class WaveformComponent {
 
     const middle = height / 2;
     const barWidth = (width * widthRatio) / peaks.length;
+    const left = width * startRatio;
     peaks.forEach((peak, index) => {
       const top = middle - peak.max * middle;
       const bottom = middle - peak.min * middle;
-      context.fillRect(index * barWidth, top, Math.max(1, barWidth), Math.max(1, bottom - top));
+      context.fillRect(left + index * barWidth, top, Math.max(1, barWidth), Math.max(1, bottom - top));
     });
   }
 }

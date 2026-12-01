@@ -90,6 +90,7 @@ describe('RecordingService', () => {
   let output: ReturnType<typeof signal<unknown>>;
   let dryOutput: ReturnType<typeof signal<unknown>>;
   let isPlaying: ReturnType<typeof signal<boolean>>;
+  let inputLatency: ReturnType<typeof signal<number>>;
   let engine: { isPlaying: typeof isPlaying; play: ReturnType<typeof vi.fn>; positionNow: ReturnType<typeof vi.fn> };
   let uploads: Subject<HttpEvent<Track>>;
   let upload: ReturnType<typeof vi.fn>;
@@ -102,6 +103,7 @@ describe('RecordingService', () => {
   const settle = () => vi.waitFor(() => expect(service.status()).toBe('idle'));
 
   beforeEach(() => {
+    localStorage.clear();
     FakeRecorder.instances = [];
     vi.stubGlobal('MediaRecorder', FakeRecorder);
     context = fakeContext();
@@ -110,6 +112,7 @@ describe('RecordingService', () => {
     output = signal<unknown>(wet);
     dryOutput = signal<unknown>(dry);
     isPlaying = signal(false);
+    inputLatency = signal(0);
     engine = {
       isPlaying,
       play: vi.fn(async () => isPlaying.set(true)),
@@ -120,7 +123,7 @@ describe('RecordingService', () => {
 
     TestBed.configureTestingModule({
       providers: [
-        { provide: LiveInputService, useValue: { output, dryOutput } },
+        { provide: LiveInputService, useValue: { output, dryOutput, inputLatency } },
         { provide: PlaybackEngineService, useValue: engine },
         { provide: TrackService, useValue: { upload } },
       ],
@@ -178,19 +181,68 @@ describe('RecordingService', () => {
     expect(engine.play).not.toHaveBeenCalled();
   });
 
-  it('à l’arrêt, ajoute la prise au studio, calée sur la position de départ moins la latence', async () => {
+  it('à l’arrêt, ajoute la prise au studio, placée à la position de départ moins la latence', async () => {
     await recordTake();
     const track = takeTrack()!;
     expect(track.name).toBe('Prise 1');
-    // Départ à 10 s, latence 0,05 s : 9,95 s de silence (995 échantillons à 100 Hz), puis 3 s de prise.
-    expect(track.buffer.length).toBe(995 + 300);
-    expect(track.buffer.getChannelData(0)[994]).toBe(0);
-    expect(track.buffer.getChannelData(0)[995]).toBe(0.5);
+    // La prise reste telle qu'enregistrée (3 s) ; c'est sa position qui la cale sur le morceau.
+    expect(track.buffer.duration).toBe(3);
+    expect(track.startAt).toBeCloseTo(9.95); // départ à 10 s, latence de 0,05 s
+    expect(track.recordedRate).toBe(1);
 
     const [take] = service.takes();
     expect(take).toMatchObject({ id: track.id, name: 'Prise 1', duration: 3, source: 'wet', save: 'unsaved' });
-    expect(take.offset).toBeCloseTo(9.95);
+    expect(take.startAt).toBeCloseTo(9.95);
+    expect(take.nudgeMs).toBe(0);
     expect(take.blob.size).toBe(100);
+  });
+
+  it('compense aussi la latence d’entrée annoncée par le navigateur', async () => {
+    inputLatency.set(0.012);
+    await recordTake();
+    expect(takeTrack()!.startAt).toBeCloseTo(10 - 0.062);
+  });
+
+  it('retient la vitesse du morceau pendant la prise, et convertit la latence en temps du morceau', async () => {
+    store.setPlaybackRate(0.5);
+    await recordTake();
+    const track = takeTrack()!;
+    expect(track.recordedRate).toBe(0.5);
+    expect(track.startAt).toBeCloseTo(10 - 0.05 * 0.5);
+  });
+
+  it('décale une prise à la main, par pas, et le décalage vaut pour les prochaines prises', async () => {
+    await recordTake();
+    const [take] = service.takes();
+    service.nudgeTake(take.id, -10);
+    service.nudgeTake(take.id, -10);
+    expect(service.takes()[0].nudgeMs).toBe(-20);
+    expect(takeTrack()!.startAt).toBeCloseTo(9.95 - 0.02);
+    expect(service.calibrationMs()).toBe(-20);
+    expect(localStorage.getItem('webjam.takeCalibrationMs')).toBe('-20');
+
+    await recordTake();
+    const second = service.takes()[1];
+    expect(second.nudgeMs).toBe(-20);
+    const track = store.tracks().find((item) => item.id === second.id)!;
+    expect(track.startAt).toBeCloseTo(9.95 - 0.02);
+  });
+
+  it('remet une prise à sa position calculée', async () => {
+    await recordTake();
+    const [take] = service.takes();
+    service.nudgeTake(take.id, 30);
+    service.resetNudge(take.id);
+    expect(service.takes()[0].nudgeMs).toBe(0);
+    expect(takeTrack()!.startAt).toBeCloseTo(9.95);
+    expect(service.calibrationMs()).toBe(0);
+  });
+
+  it('borne le décalage manuel à une seconde', async () => {
+    await recordTake();
+    const [take] = service.takes();
+    service.nudgeTake(take.id, 5000);
+    expect(service.takes()[0].nudgeMs).toBe(1000);
   });
 
   it('libère la destination d’enregistrement à la fin de la prise', async () => {

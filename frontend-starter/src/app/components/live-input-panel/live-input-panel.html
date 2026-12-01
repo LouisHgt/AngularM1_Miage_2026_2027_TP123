@@ -82,7 +82,12 @@
       <p class="warning" role="status">Mets un casque : sans casque, le haut-parleur repart dans le micro (larsen).</p>
     }
     @if (live.latencyMs(); as latency) {
-      <p class="latency">Latence de sortie ≈ {{ latency }} ms (compensée sur les prises)</p>
+      <p class="latency">
+        Latence compensée sur les prises ≈ sortie {{ latency }} ms
+        @if (inputLatencyMs()) {
+          + entrée {{ inputLatencyMs() }} ms
+        }
+      </p>
     }
 
     <!-- Enregistrement (B5). -->
@@ -118,6 +123,9 @@
     @if (placementWarning()) {
       <p class="warning">{{ placementWarning() }}</p>
     }
+    @if (pitchNotice()) {
+      <p class="notice">{{ pitchNotice() }}</p>
+    }
   }
 
   @if (live.error()) {
@@ -136,7 +144,40 @@
           <li class="take">
             <span class="take-name">
               {{ take.name }}
-              <small>{{ formatDuration(take.duration) }} · {{ take.source === 'wet' ? 'avec effets' : 'son brut' }}</small>
+              <small>
+                {{ formatDuration(take.duration) }} · {{ take.source === 'wet' ? 'avec effets' : 'son brut' }}
+                @if (take.recordedRate !== 1) {
+                  · à {{ formatRate(take.recordedRate) }}
+                }
+              </small>
+            </span>
+            <span class="nudge" role="group" [attr.aria-label]="'Placement de ' + take.name">
+              <button
+                type="button"
+                (click)="nudge(take, -1)"
+                [attr.aria-label]="'Avancer ' + take.name + ' de ' + nudgeStep + ' ms'"
+                title="Plus tôt : si la prise est en retard sur le morceau"
+              >
+                ◀
+              </button>
+              <button
+                type="button"
+                class="nudge-value"
+                (click)="resetNudge(take)"
+                [disabled]="take.nudgeMs === 0"
+                [attr.aria-label]="'Décalage de ' + take.name + ' : ' + formatNudge(take.nudgeMs) + '. Remettre à 0'"
+                title="Décalage manuel (clique pour le remettre à 0)"
+              >
+                {{ formatNudge(take.nudgeMs) }}
+              </button>
+              <button
+                type="button"
+                (click)="nudge(take, 1)"
+                [attr.aria-label]="'Retarder ' + take.name + ' de ' + nudgeStep + ' ms'"
+                title="Plus tard : si la prise est en avance sur le morceau"
+              >
+                ▶
+              </button>
             </span>
             <button
               type="button"
@@ -163,6 +204,9 @@
           </li>
         }
       </ul>
+      @if (recording.calibrationMs() !== 0) {
+        <p class="calibration">Les prochaines prises seront décalées de {{ formatNudge(recording.calibrationMs()) }}.</p>
+      }
     </div>
   }
 </section>

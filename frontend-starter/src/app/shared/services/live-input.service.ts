@@ -69,6 +69,11 @@ export class LiveInputService implements LevelSource {
   readonly inputGain = signal(1);
   /** Latence de sortie annoncée par le navigateur, en millisecondes. */
   readonly latencyMs = signal<number | null>(null);
+  /**
+   * Latence d'entrée (carte son ou micro → navigateur), en secondes, quand le
+   * navigateur l'annonce (Chrome : réglage `latency` de la piste du micro). 0 sinon.
+   */
+  readonly inputLatency = signal(0);
   private readonly chainOutput = signal<AudioNode | null>(null);
   /** Fin de la chaîne d'effets (null si l'entrée est coupée) : la prise « avec effets » de B5 s'y branche. */
   readonly output = this.chainOutput.asReadonly();
@@ -156,6 +161,7 @@ export class LiveInputService implements LevelSource {
       };
     }
     this.latencyMs.set(outputLatencyMs(context));
+    this.inputLatency.set(trackLatency(track));
     this.status.set('on');
     this.listenForDeviceChanges(mediaDevices);
     await this.refreshDevices();
@@ -322,4 +328,10 @@ function stopStream(stream: MediaStream): void {
 function outputLatencyMs(context: AudioContext): number | null {
   const total = (context.baseLatency ?? 0) + (context.outputLatency ?? 0);
   return total > 0 ? Math.round(total * 1000) : null;
+}
+
+/** Latence annoncée par le navigateur pour une piste d'entrée, en secondes (0 si inconnue). */
+export function trackLatency(track: MediaStreamTrack | undefined): number {
+  const latency = (track?.getSettings?.() as { latency?: unknown } | undefined)?.latency;
+  return typeof latency === 'number' && Number.isFinite(latency) && latency > 0 && latency < 1 ? latency : 0;
 }

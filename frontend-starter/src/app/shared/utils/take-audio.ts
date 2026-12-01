@@ -45,29 +45,25 @@ export function extensionFor(type: string): string {
 }
 
 /**
- * Cale une prise sur le morceau : toutes les pistes du studio commencent à 0, donc
- * une prise qui commence à `offset` secondes reçoit autant de silence devant elle.
- * Un `offset` négatif (latence plus grande que la position de départ) retire le
- * début de la prise au lieu d'ajouter du silence.
+ * Latence aller-retour compensée sur une prise, en secondes : on entend le morceau
+ * en retard (sortie), et le son de l'instrument arrive en retard dans le navigateur
+ * (entrée, annoncée par Chrome dans les réglages de la piste du micro).
  */
-export function placeTake(context: BaseAudioContext, take: AudioBuffer, offset: number): AudioBuffer {
-  const shift = Math.round(offset * take.sampleRate);
-  const length = Math.max(1, take.length + shift);
-  const placed = context.createBuffer(take.numberOfChannels, length, take.sampleRate);
-  for (let channel = 0; channel < take.numberOfChannels; channel++) {
-    const source = take.getChannelData(channel);
-    const target = placed.getChannelData(channel);
-    if (shift >= 0) {
-      target.set(source, shift);
-    } else {
-      target.set(source.subarray(Math.min(source.length, -shift)));
-    }
-  }
-  return placed;
+export function recordingLatency(context: BaseAudioContext, inputLatency = 0): number {
+  const audio = context as Partial<Pick<AudioContext, 'baseLatency' | 'outputLatency'>>;
+  return Math.max(0, (audio.baseLatency ?? 0) + (audio.outputLatency ?? 0) + Math.max(0, inputLatency || 0));
 }
 
-/** Latence aller-retour compensée sur une prise, en secondes. */
-export function recordingLatency(context: BaseAudioContext): number {
-  const audio = context as Partial<Pick<AudioContext, 'baseLatency' | 'outputLatency'>>;
-  return Math.max(0, (audio.baseLatency ?? 0) + (audio.outputLatency ?? 0));
+/**
+ * Position du morceau où commence le son de la prise. Le jeu arrive avec `latency`
+ * secondes de retard dans l'enregistrement ; à une vitesse `rate`, ce retard
+ * correspond à `latency × rate` secondes du morceau.
+ */
+export function takeStartAt(startPosition: number, latency: number, rate: number): number {
+  return startPosition - latency * rate;
+}
+
+/** Décalage manuel d'une prise (ms, temps réel) converti en secondes du morceau. */
+export function nudgeToSongSeconds(nudgeMs: number, rate: number): number {
+  return (nudgeMs / 1000) * rate;
 }

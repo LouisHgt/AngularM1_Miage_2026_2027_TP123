@@ -4,29 +4,11 @@ import {
   baseMimeType,
   extensionFor,
   pickRecordingMimeType,
-  placeTake,
+  nudgeToSongSeconds,
   recordingLatency,
   stripAudioExtension,
+  takeStartAt,
 } from './take-audio';
-
-/** Faux contexte : `createBuffer` donne de vrais tableaux de canaux. */
-const context = {
-  createBuffer: (channels: number, length: number, sampleRate: number) => {
-    const data = Array.from({ length: channels }, () => new Float32Array(length));
-    return { numberOfChannels: channels, length, sampleRate, getChannelData: (index: number) => data[index] };
-  },
-} as unknown as BaseAudioContext;
-
-function buffer(channels: number[][], sampleRate = 10): AudioBuffer {
-  const data = channels.map((values) => Float32Array.from(values));
-  return {
-    numberOfChannels: channels.length,
-    length: data[0].length,
-    sampleRate,
-    duration: data[0].length / sampleRate,
-    getChannelData: (index: number) => data[index],
-  } as unknown as AudioBuffer;
-}
 
 describe('take-audio', () => {
   it('choisit le premier format enregistrable, WebM/Opus d’abord', () => {
@@ -58,24 +40,32 @@ describe('take-audio', () => {
     expect(asciiFileName('★★★')).toBe('prise');
   });
 
-  it('cale une prise plus loin dans le morceau en ajoutant du silence devant', () => {
-    const placed = placeTake(context, buffer([[1, 2, 3], [4, 5, 6]]), 0.2);
-    expect(placed.length).toBe(5);
-    expect([...placed.getChannelData(0)]).toEqual([0, 0, 1, 2, 3]);
-    expect([...placed.getChannelData(1)]).toEqual([0, 0, 4, 5, 6]);
+  it('place la prise à la position du départ, moins la latence', () => {
+    expect(takeStartAt(10, 0.05, 1)).toBeCloseTo(9.95);
   });
 
-  it('avec une latence plus grande que la position de départ, retire le début de la prise', () => {
-    const placed = placeTake(context, buffer([[1, 2, 3, 4]]), -0.1);
-    expect([...placed.getChannelData(0)]).toEqual([2, 3, 4]);
+  it('à une autre vitesse, convertit la latence en temps du morceau', () => {
+    // À 50 %, 100 ms de retard réel ne couvrent que 50 ms du morceau.
+    expect(takeStartAt(10, 0.1, 0.5)).toBeCloseTo(9.95);
   });
 
-  it('ne produit jamais un tampon vide', () => {
-    expect(placeTake(context, buffer([[1, 2]]), -5).length).toBe(1);
+  it('peut commencer avant le morceau (latence plus grande que le départ)', () => {
+    expect(takeStartAt(0.02, 0.05, 1)).toBeCloseTo(-0.03);
+  });
+
+  it('convertit le décalage manuel en secondes du morceau', () => {
+    expect(nudgeToSongSeconds(-20, 1)).toBeCloseTo(-0.02);
+    expect(nudgeToSongSeconds(20, 0.5)).toBeCloseTo(0.01);
   });
 
   it('additionne les latences annoncées par le contexte', () => {
     expect(recordingLatency({ baseLatency: 0.01, outputLatency: 0.04 } as unknown as BaseAudioContext)).toBeCloseTo(0.05);
     expect(recordingLatency({} as BaseAudioContext)).toBe(0);
+  });
+
+  it('ajoute la latence d’entrée annoncée par le navigateur', () => {
+    const context = { baseLatency: 0.01, outputLatency: 0.04 } as unknown as BaseAudioContext;
+    expect(recordingLatency(context, 0.012)).toBeCloseTo(0.062);
+    expect(recordingLatency(context, -1)).toBeCloseTo(0.05);
   });
 });

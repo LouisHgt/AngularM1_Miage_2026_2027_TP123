@@ -78,7 +78,7 @@ function fakeStream(deviceId = 'interface-usb') {
     stop: vi.fn(() => {
       track.readyState = 'ended';
     }),
-    getSettings: () => ({ deviceId }),
+    getSettings: () => ({ deviceId, latency: 0.012 }),
   };
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
   return { stream: stream as unknown as MediaStream, track };
@@ -142,6 +142,7 @@ describe('LiveInputService', () => {
     expect(service.error()).toBe('');
     expect(service.deviceId()).toBe('interface-usb');
     expect(service.latencyMs()).toBe(40);
+    expect(service.inputLatency()).toBeCloseTo(0.012); // annoncée par la piste du micro (Chrome)
   });
 
   it('branche source → gain mono → chaîne d’effets → sortie → écoute → master', async () => {

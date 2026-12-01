@@ -5,7 +5,7 @@ import { LiveInputService, MAX_INPUT_GAIN, MAX_MONITOR_VOLUME } from '../../shar
 import { RecordingService } from '../../shared/services/recording.service';
 import { Take } from '../../shared/models/recording.model';
 import { StudioStore } from '../../shared/services/studio.store';
-import { formatVolume } from '../../shared/utils/mixer-format';
+import { formatRate, formatVolume } from '../../shared/utils/mixer-format';
 import { KnobComponent } from '../knob/knob';
 import { VuMeterComponent } from '../vu-meter/vu-meter';
 
@@ -36,19 +36,46 @@ export class LiveInputPanelComponent {
   readonly toggleEffects = output<void>();
 
   /**
-   * La prise est calée sur le morceau à 100 % et sans boucle : à une autre vitesse,
-   * ou si la boucle revient en arrière, elle ne tombera plus en place à la relecture.
+   * Avec la boucle, la prise continue alors que le morceau revient en arrière : seul
+   * le premier passage tombe en place à la relecture.
    */
   readonly placementWarning = computed(() => {
-    const { playbackRate, loopEnabled, loop } = this.studio.mixer();
-    if (playbackRate !== 1) {
-      return 'Vitesse différente de 100 % : la prise ne sera pas calée sur le morceau à la relecture.';
-    }
-    if (loopEnabled && loop) {
-      return 'Boucle active : seul le premier passage de la prise sera calé sur le morceau.';
-    }
-    return '';
+    const { loopEnabled, loop } = this.studio.mixer();
+    return loopEnabled && loop ? 'Boucle active : seul le premier passage de la prise sera calé sur le morceau.' : '';
   });
+
+  /**
+   * Morceau ralenti ou transposé : la prise n'aura pas ces réglages (elle est
+   * rejouée telle qu'enregistrée), et reste calée tant qu'on garde cette vitesse.
+   */
+  readonly pitchNotice = computed(() => {
+    const { playbackRate, semitones } = this.studio.mixer();
+    if (playbackRate === 1 && semitones === 0) {
+      return '';
+    }
+    const rate = playbackRate !== 1 ? `vitesse ${Math.round(playbackRate * 100)} %` : '';
+    const pitch = semitones !== 0 ? `tonalité ${semitones > 0 ? '+' : ''}${semitones}` : '';
+    const settings = [rate, pitch].filter(Boolean).join(', ');
+    return `Morceau joué en ${settings} : la prise garde le son de ton instrument, sans ces réglages.${
+      playbackRate !== 1 ? ' Elle reste calée tant que le morceau est joué à cette vitesse.' : ''
+    }`;
+  });
+
+  /** Pas du décalage manuel d'une prise, en millisecondes. */
+  readonly nudgeStep = 10;
+
+  nudge(take: Take, direction: -1 | 1): void {
+    this.recording.nudgeTake(take.id, direction * this.nudgeStep);
+  }
+
+  resetNudge(take: Take): void {
+    this.recording.resetNudge(take.id);
+  }
+
+  /** « +20 ms », « −10 ms », « 0 ms ». */
+  formatNudge(ms: number): string {
+    return `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${Math.abs(ms)} ms`;
+  }
 
   setSource(value: string): void {
     this.recording.setSource(value === 'dry' ? 'dry' : 'wet');
@@ -81,6 +108,9 @@ export class LiveInputPanelComponent {
   readonly maxGain = MAX_INPUT_GAIN;
   readonly maxMonitor = MAX_MONITOR_VOLUME;
   readonly formatVolume = formatVolume;
+  readonly formatRate = formatRate;
+  /** Latence d'entrée annoncée par le navigateur, en millisecondes (0 si inconnue). */
+  readonly inputLatencyMs = computed(() => Math.round(this.live.inputLatency() * 1000));
 
   /** Effets actifs, dans l'ordre : « EQ graphique ▸ Distorsion ». */
   readonly activeEffects = computed(() => {
